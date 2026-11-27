@@ -3,6 +3,7 @@
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Exceptions\RateLimitedException;
@@ -23,6 +24,15 @@ function fakeOpenAiImageResponse(): PromiseInterface
         ]],
     ]);
 }
+
+test('the raw HTTP response is exposed on the image response', function (): void {
+    Http::fake(['*' => fakeOpenAiImageResponse()]);
+
+    $response = Image::of('A red apple')->generate(provider: 'openai', model: 'gpt-image-1');
+
+    expect($response->raw)->toBeInstanceOf(Response::class)
+        ->and($response->raw->json('data.0.b64_json'))->toBe(base64_encode('fake-image'));
+});
 
 test('image request does not include quality when not specified', function (): void {
     Http::fake([
@@ -66,6 +76,23 @@ test('image request includes moderation low for gpt-image models', function (): 
 
         return $body['model'] === 'gpt-image-1'
             && $body['moderation'] === 'low';
+    });
+});
+
+test('image request moderation can be set through provider options for gpt-image models', function (): void {
+    Http::fake([
+        '*' => fakeOpenAiImageResponse(),
+    ]);
+
+    Image::of('A red apple')
+        ->withProviderOptions(['moderation' => 'auto'])
+        ->generate(provider: 'openai', model: 'gpt-image-1');
+
+    Http::assertSent(function (Request $request): bool {
+        $body = json_decode($request->body(), true);
+
+        return $body['model'] === 'gpt-image-1'
+            && $body['moderation'] === 'auto';
     });
 });
 
@@ -273,4 +300,19 @@ test('image response leaves the image token details null when dalle omits them',
 
     expect($response->usage->imageInputTokens)->toBeNull()
         ->and($response->usage->imageOutputTokens)->toBeNull();
+});
+
+test('chatgpt-image models are generated as gpt-image models', function (): void {
+    Http::fake([
+        '*' => fakeOpenAiImageResponse(),
+    ]);
+
+    Image::of('A red apple')->generate(provider: 'openai', model: 'chatgpt-image-latest');
+
+    Http::assertSent(function (Request $request): bool {
+        $body = json_decode($request->body(), true);
+
+        return $body['moderation'] === 'low'
+            && ! array_key_exists('response_format', $body);
+    });
 });

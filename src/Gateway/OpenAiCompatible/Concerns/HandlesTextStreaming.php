@@ -4,8 +4,10 @@ namespace Laravel\Ai\Gateway\OpenAiCompatible\Concerns;
 
 use Generator;
 use Illuminate\Support\Str;
+use Laravel\Ai\Gateway\Concerns\StreamsToolInput;
 use Laravel\Ai\Gateway\StepResponse;
 use Laravel\Ai\Providers\Provider;
+use Laravel\Ai\Responses\Data\FinishReason;
 use Laravel\Ai\Responses\Data\Meta;
 use Laravel\Ai\Responses\Data\TextUsage;
 use Laravel\Ai\Responses\Data\ToolCall;
@@ -21,6 +23,8 @@ use Laravel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
 
 trait HandlesTextStreaming
 {
+    use StreamsToolInput;
+
     /**
      * Process a Chat Completions streaming response for a single turn and yield Laravel stream events.
      */
@@ -35,6 +39,8 @@ trait HandlesTextStreaming
         $streamStartEmitted = false;
         $textStartEmitted = false;
         $currentText = '';
+        $currentReasoning = '';
+        $reasoningField = 'reasoning';
         $toolCalls = [];
         $pendingToolCalls = [];
         $usage = null;
@@ -81,6 +87,9 @@ trait HandlesTextStreaming
             $reasoning = $delta['reasoning_content'] ?? $delta['reasoning'] ?? '';
 
             if ($reasoning !== '') {
+                $reasoningField = isset($delta['reasoning_content']) ? 'reasoning_content' : 'reasoning';
+                $currentReasoning .= $reasoning;
+
                 if ($reasoningId === null) {
                     $reasoningId = $this->generateEventId();
 
@@ -132,7 +141,7 @@ trait HandlesTextStreaming
 
             if (isset($delta['tool_calls'])) {
                 foreach ($delta['tool_calls'] as $tcDelta) {
-                    $idx = $tcDelta['index'];
+                    $idx = $tcDelta['index'] ?? $this->inferToolCallIndex($pendingToolCalls, $tcDelta);
 
                     if (! isset($pendingToolCalls[$idx])) {
                         $pendingToolCalls[$idx] = [
@@ -140,10 +149,14 @@ trait HandlesTextStreaming
                             'name' => $tcDelta['function']['name'] ?? '',
                             'arguments' => '',
                         ];
+
+                        yield from $this->toolInputStart($invocationId, $pendingToolCalls[$idx]['id'], $pendingToolCalls[$idx]['name']);
                     }
 
                     if (isset($tcDelta['function']['arguments'])) {
                         $pendingToolCalls[$idx]['arguments'] .= $tcDelta['function']['arguments'];
+
+                        yield from $this->toolInputDelta($invocationId, $pendingToolCalls[$idx]['id'], $pendingToolCalls[$idx]['name'], $tcDelta['function']['arguments']);
                     }
                 }
             }
@@ -173,7 +186,8 @@ trait HandlesTextStreaming
             ))->withInvocationId($invocationId);
         }
 
-        if (filled($pendingToolCalls) && $finishReason === 'tool_calls') {
+        // Some servers finish a tool turn with "stop" rather than "tool_calls".
+        if (filled($pendingToolCalls) && in_array($finishReason, ['tool_calls', 'stop'], true)) {
             $toolCalls = $this->mapStreamToolCalls($pendingToolCalls);
 
             foreach ($toolCalls as $toolCall) {
@@ -188,10 +202,27 @@ trait HandlesTextStreaming
         return new StepResponse(
             text: $currentText,
             toolCalls: $toolCalls,
-            finishReason: $this->extractFinishReason(['finish_reason' => $finishReason ?? '']),
+            finishReason: $toolCalls !== []
+                ? FinishReason::ToolCalls
+                : $this->extractFinishReason(['finish_reason' => $finishReason ?? '']),
             usage: $usage ?? new TextUsage(0, 0),
             meta: new Meta($provider->name(), $responseModel),
+            replayBlocks: $currentReasoning === '' ? [] : [['type' => 'reasoning', $reasoningField => $currentReasoning]],
         );
+    }
+
+    /**
+     * Infer a tool call delta's index for servers that omit it: a new id, or a second name, starts a new call.
+     */
+    protected function inferToolCallIndex(array $pendingToolCalls, array $tcDelta): int
+    {
+        $last = end($pendingToolCalls);
+
+        $startsNewCall = $last === false
+            || (isset($tcDelta['id']) && $tcDelta['id'] !== $last['id'])
+            || (! isset($tcDelta['id']) && isset($tcDelta['function']['name']) && $last['name'] !== '');
+
+        return $startsNewCall ? count($pendingToolCalls) : array_key_last($pendingToolCalls);
     }
 
     /**

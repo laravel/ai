@@ -4,15 +4,20 @@ namespace Laravel\Ai\Tools;
 
 use Generator;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Laravel\Ai\Approvals\Approval;
+use Laravel\Ai\Concerns\InteractsWithApprovals;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\CanActAsTool;
+use Laravel\Ai\Contracts\HasStructuredOutput;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Streaming\Events\StreamEvent;
 use Stringable;
-use Throwable;
 
-class AgentTool implements Tool
+class AgentTool implements Approvable, Tool
 {
+    use InteractsWithApprovals;
+
     public function __construct(protected Agent $agent)
     {
         //
@@ -46,12 +51,7 @@ class AgentTool implements Tool
      */
     public function handle(Request $request): string
     {
-        try {
-            return $this->agent->prompt((string) $request['task'])->text;
-        } catch (Throwable $throwable) {
-            // Degraded to a result so the parent run survives; the failure surfaces as the sub-agent's own AgentFailed...
-            return 'Agent failed: '.$throwable->getMessage();
-        }
+        return $this->agent->prompt((string) $request['task'])->text;
     }
 
     /**
@@ -61,15 +61,15 @@ class AgentTool implements Tool
      */
     public function stream(Request $request): Generator
     {
-        try {
-            $stream = $this->agent->stream((string) $request['task']);
-
-            yield from $stream;
-
-            return (string) $stream->text;
-        } catch (Throwable $throwable) {
-            return 'Agent failed: '.$throwable->getMessage();
+        if ($this->agent instanceof HasStructuredOutput) {
+            return $this->handle($request);
         }
+
+        $stream = $this->agent->stream((string) $request['task']);
+
+        yield from $stream;
+
+        return (string) $stream->text;
     }
 
     /**
@@ -88,5 +88,13 @@ class AgentTool implements Tool
     public function agent(): Agent
     {
         return $this->agent;
+    }
+
+    /**
+     * Determine whether the tool needs approval for the given request.
+     */
+    protected function needsApproval(Request $request): Approval|bool
+    {
+        return false;
     }
 }

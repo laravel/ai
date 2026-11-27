@@ -4,6 +4,7 @@ namespace Laravel\Ai\Gateway\OpenAi\Concerns;
 
 use Generator;
 use Illuminate\Support\Str;
+use Laravel\Ai\Gateway\Concerns\StreamsToolInput;
 use Laravel\Ai\Gateway\StepResponse;
 use Laravel\Ai\Providers\Provider;
 use Laravel\Ai\Responses\Data\Meta;
@@ -25,6 +26,8 @@ use Laravel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
 
 trait HandlesTextGeneration
 {
+    use StreamsToolInput;
+
     /** @return Generator<int, StreamEvent, mixed, StepResponse|null> */
     protected function processTextStream(
         string $invocationId,
@@ -47,13 +50,16 @@ trait HandlesTextGeneration
         foreach ($this->parseServerSentEvents($streamBody) as $data) {
             $type = $data['type'] ?? '';
 
-            if ($type === 'error') {
+            if ($type === 'error' || $type === 'response.failed') {
+                $error = $data['response']['error'] ?? $data['error'] ?? $data;
+
                 yield (new Error(
                     $this->generateEventId(),
-                    $data['error']['code'] ?? 'unknown_error',
-                    $data['error']['message'] ?? 'Unknown error',
+                    $error['code'] ?? 'unknown_error',
+                    $error['message'] ?? 'Unknown error',
                     false,
                     time(),
+                    usage: isset($data['response']['usage']) ? $this->extractUsage($data['response']) : null,
                 ))->withInvocationId($invocationId);
 
                 return null;
@@ -229,6 +235,8 @@ trait HandlesTextGeneration
 
                 $pendingToolCalls[$index] = $toolCall;
 
+                yield from $this->toolInputStart($invocationId, $toolCall['id'], $toolCall['name']);
+
                 continue;
             }
 
@@ -237,7 +245,11 @@ trait HandlesTextGeneration
 
                 foreach ($pendingToolCalls as &$call) {
                     if (($call['id'] ?? null) === $callId) {
-                        $call['arguments'] .= $data['delta'] ?? '';
+                        $delta = $data['delta'] ?? '';
+                        $call['arguments'] .= $delta;
+
+                        yield from $this->toolInputDelta($invocationId, $callId, $call['name'], $delta);
+
                         break;
                     }
                 }
@@ -284,13 +296,17 @@ trait HandlesTextGeneration
                 continue;
             }
 
-            if ($type === 'response.completed') {
+            if ($type === 'response.completed' || $type === 'response.incomplete') {
                 $response = $data['response'] ?? [];
                 $responseData = $response;
                 $responseId = $response['id'] ?? $responseId;
 
                 $usage = $this->extractUsage($response);
             }
+        }
+
+        if ($responseData === []) {
+            return null;
         }
 
         return new StepResponse(

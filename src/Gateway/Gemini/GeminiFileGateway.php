@@ -3,12 +3,13 @@
 namespace Laravel\Ai\Gateway\Gemini;
 
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Support\Str;
 use Laravel\Ai\Contracts\Files\StorableFile;
 use Laravel\Ai\Contracts\Gateway\FileGateway;
 use Laravel\Ai\Contracts\Providers\FileProvider;
 use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Gateway\Concerns\CreatesClient;
-use Laravel\Ai\Gateway\Concerns\HandlesFailoverErrors;
+use Laravel\Ai\Gateway\Concerns\EncodesResourceIds;
 use Laravel\Ai\Gateway\Concerns\PreparesStorableFiles;
 use Laravel\Ai\Providers\Provider;
 use Laravel\Ai\Responses\FileResponse;
@@ -16,8 +17,9 @@ use Laravel\Ai\Responses\StoredFileResponse;
 
 class GeminiFileGateway implements FileGateway
 {
+    use Concerns\HandlesGeminiErrors;
     use CreatesClient;
-    use HandlesFailoverErrors;
+    use EncodesResourceIds;
     use PreparesStorableFiles;
 
     /**
@@ -25,17 +27,17 @@ class GeminiFileGateway implements FileGateway
      */
     public function getFile(FileProvider $provider, string $fileId): FileResponse
     {
-        $fileId = str_starts_with($fileId, 'files/') ? $fileId : "files/{$fileId}";
+        $fileId = $this->normalizeFileId($fileId);
 
         $response = $this->withErrorHandling(
             $provider->name(),
             fn () => $this->client($provider)->get($this->baseUrl($provider)."/{$fileId}")->throw(),
         );
 
-        return new FileResponse(
+        return (new FileResponse(
             id: $response->json('name'),
             mimeType: $response->json('mimeType'),
-        );
+        ))->withRawResponse($response);
     }
 
     /**
@@ -59,7 +61,7 @@ class GeminiFileGateway implements FileGateway
             'file' => ['display_name' => $name],
         ], $providerOptions))->throw());
 
-        return new StoredFileResponse($response->json('file.name'));
+        return (new StoredFileResponse($response->json('file.name')))->withRawResponse($response);
     }
 
     /**
@@ -67,12 +69,20 @@ class GeminiFileGateway implements FileGateway
      */
     public function deleteFile(FileProvider $provider, string $fileId): void
     {
-        $fileId = str_starts_with($fileId, 'files/') ? $fileId : "files/{$fileId}";
+        $fileId = $this->normalizeFileId($fileId);
 
         $this->withErrorHandling(
             $provider->name(),
             fn () => $this->client($provider)->delete($this->baseUrl($provider)."/{$fileId}")->throw(),
         );
+    }
+
+    /**
+     * Normalize the file ID to include the resource prefix.
+     */
+    protected function normalizeFileId(string $fileId): string
+    {
+        return 'files/'.$this->resourceId(Str::chopStart($fileId, 'files/'));
     }
 
     protected function client(Provider $provider): PendingRequest

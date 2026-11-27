@@ -1,6 +1,224 @@
 # Release Notes
 
-## [Unreleased](https://github.com/laravel/ai/compare/v1.0.0...1.x)
+## [Unreleased](https://github.com/laravel/ai/compare/v1.4.2...1.x)
+
+## [v1.4.2](https://github.com/laravel/ai/compare/v1.4.1...v1.4.2) - 2026-11-23
+
+### What's Changed
+
+* Flag failed tool results as errors when sending them to Anthropic by [@sulimanbenhalim](https://github.com/sulimanbenhalim) in https://github.com/laravel/ai/pull/1250
+* Keep the Anthropic tool definitions cache breakpoint off deferred tools by [@sulimanbenhalim](https://github.com/sulimanbenhalim) in https://github.com/laravel/ai/pull/1249
+* Honor the agent tool choice with Anthropic native structured output by [@sulimanbenhalim](https://github.com/sulimanbenhalim) in https://github.com/laravel/ai/pull/1251
+* [1.x] Replay reasoning on the OpenAI-compatible provider in tool loops by [@Tarek-yagami](https://github.com/Tarek-yagami) in https://github.com/laravel/ai/pull/1245
+* [1.x] Keep the provider call id when replaying an AG-UI tool result by [@ChrisReid](https://github.com/ChrisReid) in https://github.com/laravel/ai/pull/1241
+* [1.x] Stream tool input as it arrives by [@vinitkadam03](https://github.com/vinitkadam03) in https://github.com/laravel/ai/pull/1239
+* [1.x] Honor the Strict attribute on Mistral and OpenRouter tools by [@medilies](https://github.com/medilies) in https://github.com/laravel/ai/pull/1233
+
+### New Contributors
+
+* [@Tarek-yagami](https://github.com/Tarek-yagami) made their first contribution in https://github.com/laravel/ai/pull/1245
+* [@ChrisReid](https://github.com/ChrisReid) made their first contribution in https://github.com/laravel/ai/pull/1241
+
+**Full Changelog**: https://github.com/laravel/ai/compare/v1.4.1...v1.4.2
+
+## [v1.4.1](https://github.com/laravel/ai/compare/v1.4.0...v1.4.1) - 2026-11-13
+
+### What's Changed
+
+* Hint at a missing or invalid API key when a provider returns a 401 by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1215
+* Surface Anthropic web search results as citations by [@sulimanbenhalim](https://github.com/sulimanbenhalim) in https://github.com/laravel/ai/pull/1214
+* Add support for Gemini Decisions API by [@crojasaragonez](https://github.com/crojasaragonez) in https://github.com/laravel/ai/pull/1231
+* Update OpenAI transcription and image models by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1217
+* Forward attachment provider options to Anthropic text generation requests by [@sulimanbenhalim](https://github.com/sulimanbenhalim) in https://github.com/laravel/ai/pull/1220
+* Honor the Strict attribute on Anthropic tools by [@sulimanbenhalim](https://github.com/sulimanbenhalim) in https://github.com/laravel/ai/pull/1219
+* Decode structured output from a code fence with unpaired backticks by [@andreilungeanu](https://github.com/andreilungeanu) in https://github.com/laravel/ai/pull/1216
+* [1.x] Keep the text of every step in a prompted response by [@medilies](https://github.com/medilies) in https://github.com/laravel/ai/pull/1222
+* [1.x] Keep every tool call of a streamed Ollama reply by [@EzzalddeenAli](https://github.com/EzzalddeenAli) in https://github.com/laravel/ai/pull/1218
+* [1.x] Run catch callbacks when a broadcast agent job fails by [@medilies](https://github.com/medilies) in https://github.com/laravel/ai/pull/1223
+* [1.x] Allow overriding OpenAI image moderation through provider options by [@efrain-salas](https://github.com/efrain-salas) in https://github.com/laravel/ai/pull/1226
+* [1.x] Report a sub-agent that throws as a failed tool call by [@medilies](https://github.com/medilies) in https://github.com/laravel/ai/pull/1228
+* Continue stored Gemini interactions with previous_interaction_id by [@muhammetsafak](https://github.com/muhammetsafak) in https://github.com/laravel/ai/pull/1189
+* [1.x] Let apps generate a conversation's title the way the package does by [@medilies](https://github.com/medilies) in https://github.com/laravel/ai/pull/1229
+* Reuse the Anthropic code execution container across tool loop steps by [@sulimanbenhalim](https://github.com/sulimanbenhalim) in https://github.com/laravel/ai/pull/1213
+
+### New Contributors
+
+* [@crojasaragonez](https://github.com/crojasaragonez) made their first contribution in https://github.com/laravel/ai/pull/1231
+* [@andreilungeanu](https://github.com/andreilungeanu) made their first contribution in https://github.com/laravel/ai/pull/1216
+* [@EzzalddeenAli](https://github.com/EzzalddeenAli) made their first contribution in https://github.com/laravel/ai/pull/1218
+* [@efrain-salas](https://github.com/efrain-salas) made their first contribution in https://github.com/laravel/ai/pull/1226
+* [@muhammetsafak](https://github.com/muhammetsafak) made their first contribution in https://github.com/laravel/ai/pull/1189
+
+**Full Changelog**: https://github.com/laravel/ai/compare/v1.4.0...v1.4.1
+
+## [v1.4.0](https://github.com/laravel/ai/compare/v1.3.0...v1.4.0) - 2026-11-09
+
+### What's Changed
+
+* Bump vite from 8.1.3 to 8.3.5 in /workbench by [@dependabot](https://github.com/dependabot)[bot] in https://github.com/laravel/ai/pull/1166
+* Preserve input order for batch embeddings from OpenAI by [@paulinevos](https://github.com/paulinevos) in https://github.com/laravel/ai/pull/1172
+* Skip credit pattern matching when the error message is not a string by [@lazerg](https://github.com/lazerg) in https://github.com/laravel/ai/pull/1157
+* [1.x] Report the stored message ids in RUN_FINISHED metadata by [@MohannadElemary](https://github.com/MohannadElemary) in https://github.com/laravel/ai/pull/1165
+* Update Mistral models to latest versions by [@GeorgeBetts](https://github.com/GeorgeBetts) in https://github.com/laravel/ai/pull/1173
+* Add handling for OpenAI insufficient credits and quota errors by [@grzegorczykp](https://github.com/grzegorczykp) in https://github.com/laravel/ai/pull/1174
+* Expose the raw HTTP response on classification responses by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1178
+* Expose the raw HTTP response on embeddings responses by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1181
+* Expose the raw HTTP response on transcription responses by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1180
+* Expose the raw HTTP response on image responses by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1179
+* Expose the raw HTTP response on reranking responses by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1182
+* Rebuild a resumed turn's content from its merged steps by [@TPSJASPER](https://github.com/TPSJASPER) in https://github.com/laravel/ai/pull/1162
+* [1.x] Let agent fakes resume tool approvals by [@pascalbaljet](https://github.com/pascalbaljet) in https://github.com/laravel/ai/pull/1190
+* Run Anthropic tool calls when the message ends with end_turn by [@lazerg](https://github.com/lazerg) in https://github.com/laravel/ai/pull/1188
+* Pin hosts with a trailing dot as written in the URL by [@dwivedianuj9118](https://github.com/dwivedianuj9118) in https://github.com/laravel/ai/pull/1193
+* [1.x] Let agents recover from tool failures by [@pascalbaljet](https://github.com/pascalbaljet) in https://github.com/laravel/ai/pull/1191
+* Join streamed text across Anthropic pause_turn continuations by [@lazerg](https://github.com/lazerg) in https://github.com/laravel/ai/pull/1186
+* Report conversation title generation as an agent run by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1203
+* Accept array criteria on boolean questions sent to OpenAI decisions by [@Taldres](https://github.com/Taldres) in https://github.com/laravel/ai/pull/1202
+* Broadcast provider stream errors under a fixed name by [@crishoj](https://github.com/crishoj) in https://github.com/laravel/ai/pull/1208
+* Send OpenAI custom voices as an object by [@lazerg](https://github.com/lazerg) in https://github.com/laravel/ai/pull/1212
+* Run OpenAI-compatible tool calls sent without an index or finished with stop by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1192
+
+### New Contributors
+
+* [@MohannadElemary](https://github.com/MohannadElemary) made their first contribution in https://github.com/laravel/ai/pull/1165
+* [@grzegorczykp](https://github.com/grzegorczykp) made their first contribution in https://github.com/laravel/ai/pull/1174
+* [@TPSJASPER](https://github.com/TPSJASPER) made their first contribution in https://github.com/laravel/ai/pull/1162
+* [@dwivedianuj9118](https://github.com/dwivedianuj9118) made their first contribution in https://github.com/laravel/ai/pull/1193
+
+**Full Changelog**: https://github.com/laravel/ai/compare/v1.3.0...v1.4.0
+
+## [v1.3.0](https://github.com/laravel/ai/compare/v1.2.3...v1.3.0) - 2026-10-19
+
+### What's Changed
+
+* Bump source-map-js from 1.2.1 to 1.2.2 in /workbench by [@dependabot](https://github.com/dependabot)[bot] in https://github.com/laravel/ai/pull/1142
+* Encode file and store IDs as a single URL path segment by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1140
+* Bump shivammathur/setup-php from 2.37.2 to 2.40.0 in the github-actions group by [@dependabot](https://github.com/dependabot)[bot] in https://github.com/laravel/ai/pull/1148
+* Fix HTML escaping in image responses by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1149
+* Bound shared $ref expansion in the schema normalizer by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1145
+* [1.x] Separate text blocks around server tools in Anthropic responses by [@rejaulalomkhan](https://github.com/rejaulalomkhan) in https://github.com/laravel/ai/pull/1143
+* Narrow the prompt return type for structured output agents by [@AbdelrhmanSaid](https://github.com/AbdelrhmanSaid) in https://github.com/laravel/ai/pull/1138
+* [1.x] Preserve raw HTTP responses on stored and retrieved files by [@rejaulalomkhan](https://github.com/rejaulalomkhan) in https://github.com/laravel/ai/pull/1146
+* Fix Gemini file search metadata filters by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1144
+* Limit the size of fetched remote files by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1139
+* Open a rebuilt Gemini turn with its thought step by [@gostavo9911](https://github.com/gostavo9911) in https://github.com/laravel/ai/pull/1150
+
+### New Contributors
+
+* [@rejaulalomkhan](https://github.com/rejaulalomkhan) made their first contribution in https://github.com/laravel/ai/pull/1143
+* [@AbdelrhmanSaid](https://github.com/AbdelrhmanSaid) made their first contribution in https://github.com/laravel/ai/pull/1138
+* [@gostavo9911](https://github.com/gostavo9911) made their first contribution in https://github.com/laravel/ai/pull/1150
+
+**Full Changelog**: https://github.com/laravel/ai/compare/v1.2.3...v1.3.0
+
+## [v1.2.3](https://github.com/laravel/ai/compare/v1.2.2...v1.2.3) - 2026-10-15
+
+### What's Changed
+
+* Keep conversation models non-incrementing on Laravel 12 by [@lazerg](https://github.com/lazerg) in https://github.com/laravel/ai/pull/1137
+* Classify image attachments with TypeSafe and OpenRouter by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1134
+
+**Full Changelog**: https://github.com/laravel/ai/compare/v1.2.2...v1.2.3
+
+## [v1.2.2](https://github.com/laravel/ai/compare/v1.2.1...v1.2.2) - 2026-10-14
+
+### What's Changed
+
+* [1.x] Run structured sub-agents unstreamed when the parent streams by [@medilies](https://github.com/medilies) in https://github.com/laravel/ai/pull/1117
+* Add classification to the OpenAI-compatible provider by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1128
+* Dispatch failure events for model operations by [@edgrosvenor](https://github.com/edgrosvenor) in https://github.com/laravel/ai/pull/1090
+* Remove security policy in favor of the org-wide default by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1132
+* Keep the call id on a failed turn's interrupted tool result by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1133
+
+### New Contributors
+
+* [@edgrosvenor](https://github.com/edgrosvenor) made their first contribution in https://github.com/laravel/ai/pull/1090
+
+**Full Changelog**: https://github.com/laravel/ai/compare/v1.2.1...v1.2.2
+
+## [v1.2.1](https://github.com/laravel/ai/compare/v1.2.0...v1.2.1) - 2026-10-12
+
+### What's Changed
+
+* Keep CopyFile from copying directories by [@yognevoy](https://github.com/yognevoy) in https://github.com/laravel/ai/pull/1109
+* Replay OpenRouter reasoning details in tool loops by [@CamilleScholtz](https://github.com/CamilleScholtz) in https://github.com/laravel/ai/pull/1110
+* Add Stop middleware to end agent runs early by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1072
+* Decode structured output with unescaped quotes in object keys by [@augusto-dmh](https://github.com/augusto-dmh) in https://github.com/laravel/ai/pull/1111
+* Fix terminal Responses API stream handling by [@Marwzoor](https://github.com/Marwzoor) in https://github.com/laravel/ai/pull/1113
+* Use OpenRouter images endpoint for image generation by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1116
+* [1.x] Use Ollama's native embedding dimensions when none are configured by [@medilies](https://github.com/medilies) in https://github.com/laravel/ai/pull/1115
+* Retry once after a short Retry-After before failing over by [@augusto-dmh](https://github.com/augusto-dmh) in https://github.com/laravel/ai/pull/1112
+
+### New Contributors
+
+* [@augusto-dmh](https://github.com/augusto-dmh) made their first contribution in https://github.com/laravel/ai/pull/1111
+* [@Marwzoor](https://github.com/Marwzoor) made their first contribution in https://github.com/laravel/ai/pull/1113
+* [@medilies](https://github.com/medilies) made their first contribution in https://github.com/laravel/ai/pull/1115
+
+**Full Changelog**: https://github.com/laravel/ai/compare/v1.2.0...v1.2.1
+
+## [v1.2.0](https://github.com/laravel/ai/compare/v1.1.0...v1.2.0) - 2026-10-07
+
+### What's Changed
+
+* Keep structured output format when provider options set output_config by [@kachelle](https://github.com/kachelle) in https://github.com/laravel/ai/pull/1105
+* Add OpenAI Decisions classification with image attachments by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1106
+* fix: Fix structured output for Bedrock models without forced tool choice by [@cwilsn](https://github.com/cwilsn) in https://github.com/laravel/ai/pull/1104
+* Update Anthropic model defaults and skip sampling params on Claude 4.7+ by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1107
+
+### New Contributors
+
+* [@cwilsn](https://github.com/cwilsn) made their first contribution in https://github.com/laravel/ai/pull/1104
+
+**Full Changelog**: https://github.com/laravel/ai/compare/v1.1.0...v1.2.0
+
+## [v1.1.0](https://github.com/laravel/ai/compare/v1.0.1...v1.1.0) - 2026-10-05
+
+### What's Changed
+
+* Skip provider tools the provider does not support by [@yognevoy](https://github.com/yognevoy) in https://github.com/laravel/ai/pull/1080
+* Support self-hosted Laya through the TypeSafe driver by [@mysticseagull](https://github.com/mysticseagull) in https://github.com/laravel/ai/pull/1081
+* [1.x] Add Cohere text generation support by [@mssayari](https://github.com/mssayari) in https://github.com/laravel/ai/pull/1078
+* Share the provider capability check in AiManager by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1064
+* Document Boost and Laravel MCP 1.0 upgrade requirements by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1087
+* Update provider default models to the latest releases by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1095
+* Add Agent Skills support by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1054
+* Allow built-in tools to require approval by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1097
+* Send web search location to OpenRouter by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1098
+* Add Azure tool search and Groq web search and code execution by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1099
+* Add a MoveFile filesystem tool by [@yognevoy](https://github.com/yognevoy) in https://github.com/laravel/ai/pull/1092
+* fix: resolve stateless OpenAI file search replay by [@owenvoke](https://github.com/owenvoke) in https://github.com/laravel/ai/pull/1089
+* [ 1.x ] Fix: Stop an edited useChat user message from being replaced by the assistant reply message by [@vinitkadam03](https://github.com/vinitkadam03) in https://github.com/laravel/ai/pull/1076
+* Add HasSkills contract that gives agents the LoadSkill tool by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1102
+* Send ElevenLabs query parameters in the query string by [@Taldres](https://github.com/Taldres) in https://github.com/laravel/ai/pull/1103
+
+### New Contributors
+
+* [@mysticseagull](https://github.com/mysticseagull) made their first contribution in https://github.com/laravel/ai/pull/1081
+* [@owenvoke](https://github.com/owenvoke) made their first contribution in https://github.com/laravel/ai/pull/1089
+* [@Taldres](https://github.com/Taldres) made their first contribution in https://github.com/laravel/ai/pull/1103
+
+**Full Changelog**: https://github.com/laravel/ai/compare/v1.0.1...v1.1.0
+
+## [v1.0.1](https://github.com/laravel/ai/compare/v1.0.0...v1.0.1) - 2026-09-29
+
+### What's Changed
+
+* Remove unused and redundant provider code by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1063
+* Announce a tool call before its approval request by [@SantosVilanculos](https://github.com/SantosVilanculos) in https://github.com/laravel/ai/pull/1070
+* Share local and stored file content through traits by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1066
+* Add Ai::build() for on-demand provider configuration by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1071
+* Add a Collection decide macro for choosing an item by [@taylorotwell](https://github.com/taylorotwell) in https://github.com/laravel/ai/pull/1073
+* Migration from Mockery to Double by [@jasonmccreary](https://github.com/jasonmccreary) in https://github.com/laravel/ai/pull/1061
+* Improve remote file fetching by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1082
+* Settle pending calls for tools that cannot request approval by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1083
+
+### New Contributors
+
+* [@SantosVilanculos](https://github.com/SantosVilanculos) made their first contribution in https://github.com/laravel/ai/pull/1070
+* [@jasonmccreary](https://github.com/jasonmccreary) made their first contribution in https://github.com/laravel/ai/pull/1061
+
+**Full Changelog**: https://github.com/laravel/ai/compare/v1.0.0...v1.0.1
 
 ## [v1.0.0](https://github.com/laravel/ai/compare/v0.11.2...v1.0.0) - 2026-09-23
 

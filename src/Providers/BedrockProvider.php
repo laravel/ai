@@ -70,7 +70,7 @@ class BedrockProvider extends Provider implements EmbeddingProvider, ImageProvid
      */
     public function defaultTextModel(): string
     {
-        return $this->config['models']['text']['default'] ?? 'global.anthropic.claude-sonnet-5';
+        return $this->config['models']['text']['default'] ?? 'global.anthropic.claude-sonnet-5-5';
     }
 
     /**
@@ -78,7 +78,7 @@ class BedrockProvider extends Provider implements EmbeddingProvider, ImageProvid
      */
     public function cheapestTextModel(): string
     {
-        return $this->config['models']['text']['cheapest'] ?? 'global.anthropic.claude-haiku-4-5-20251001-v1:0';
+        return $this->config['models']['text']['cheapest'] ?? 'global.anthropic.claude-haiku-5-5';
     }
 
     /**
@@ -86,7 +86,7 @@ class BedrockProvider extends Provider implements EmbeddingProvider, ImageProvid
      */
     public function smartestTextModel(): string
     {
-        return $this->config['models']['text']['smartest'] ?? 'global.anthropic.claude-opus-5';
+        return $this->config['models']['text']['smartest'] ?? 'global.anthropic.claude-opus-5-5';
     }
 
     /**

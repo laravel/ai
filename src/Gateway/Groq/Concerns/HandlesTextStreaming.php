@@ -4,12 +4,14 @@ namespace Laravel\Ai\Gateway\Groq\Concerns;
 
 use Generator;
 use Illuminate\Support\Str;
+use Laravel\Ai\Gateway\Concerns\StreamsToolInput;
 use Laravel\Ai\Gateway\StepResponse;
 use Laravel\Ai\Providers\Provider;
 use Laravel\Ai\Responses\Data\Meta;
 use Laravel\Ai\Responses\Data\TextUsage;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Streaming\Events\Error;
+use Laravel\Ai\Streaming\Events\ProviderToolEvent;
 use Laravel\Ai\Streaming\Events\ReasoningDelta;
 use Laravel\Ai\Streaming\Events\ReasoningEnd;
 use Laravel\Ai\Streaming\Events\ReasoningStart;
@@ -21,6 +23,8 @@ use Laravel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
 
 trait HandlesTextStreaming
 {
+    use StreamsToolInput;
+
     /**
      * Process a Chat Completions streaming response for a single turn and yield Laravel stream events.
      */
@@ -97,7 +101,7 @@ trait HandlesTextStreaming
                 ))->withInvocationId($invocationId);
             }
 
-            if ($reasoningId !== null && ((isset($delta['content']) && $delta['content'] !== '') || isset($delta['tool_calls']))) {
+            if ($reasoningId !== null && ((isset($delta['content']) && $delta['content'] !== '') || isset($delta['tool_calls']) || isset($delta['executed_tools']))) {
                 yield (new ReasoningEnd(
                     $this->generateEventId(),
                     $reasoningId,
@@ -128,6 +132,18 @@ trait HandlesTextStreaming
                 ))->withInvocationId($invocationId);
             }
 
+            foreach ($delta['executed_tools'] ?? [] as $executedTool) {
+                yield (new ProviderToolEvent(
+                    $this->generateEventId(),
+                    (string) ($executedTool['index'] ?? ''),
+                    (string) ($executedTool['name'] ?? $executedTool['type'] ?? ''),
+                    $executedTool,
+                    isset($executedTool['output']) ? 'completed' : 'in_progress',
+                    time(),
+                    provider: $provider->name(),
+                ))->withInvocationId($invocationId);
+            }
+
             if (isset($delta['tool_calls'])) {
                 foreach ($delta['tool_calls'] as $tcDelta) {
                     $idx = $tcDelta['index'];
@@ -138,10 +154,14 @@ trait HandlesTextStreaming
                             'name' => $tcDelta['function']['name'] ?? '',
                             'arguments' => '',
                         ];
+
+                        yield from $this->toolInputStart($invocationId, $pendingToolCalls[$idx]['id'], $pendingToolCalls[$idx]['name']);
                     }
 
                     if (isset($tcDelta['function']['arguments'])) {
                         $pendingToolCalls[$idx]['arguments'] .= $tcDelta['function']['arguments'];
+
+                        yield from $this->toolInputDelta($invocationId, $pendingToolCalls[$idx]['id'], $pendingToolCalls[$idx]['name'], $tcDelta['function']['arguments']);
                     }
                 }
             }

@@ -2,12 +2,11 @@
 
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use Laravel\Ai\Providers\Tools\FileSearch;
 use Laravel\Ai\Providers\Tools\WebFetch;
 use Laravel\Ai\Providers\Tools\WebSearch;
-use Laravel\Ai\Responses\AgentResponse;
 use Tests\Fixtures\Tools\FixedNumberGenerator;
 use Tests\Fixtures\Tools\NamedTool;
+use Tests\Fixtures\Tools\NonStrictTool;
 use Tests\Fixtures\Tools\RandomNumberGenerator;
 
 use function Laravel\Ai\agent;
@@ -69,13 +68,6 @@ test('tool parameters are not wrapped in schema definition', function (): void {
         return ! array_key_exists('schema_definition', $function['parameters']['properties'] ?? [])
             && ! in_array('schema_definition', $function['parameters']['required'] ?? []);
     });
-});
-
-test('unsupported provider tools throw runtime exception', function (): void {
-    Http::fake(['*' => fakeOpenRouterResponse('done')]);
-
-    expect(fn (): AgentResponse => agent(tools: [new FileSearch(['store'])])->prompt('Search', provider: 'openrouter'))
-        ->toThrow(RuntimeException::class, 'OpenRouter does not support [FileSearch] provider tools.');
 });
 
 test('web fetch tool is sent as openrouter:web_fetch type', function (): void {
@@ -206,6 +198,23 @@ test('web search tool sends allowed_domains', function (): void {
     });
 });
 
+test('web search tool sends user_location', function (): void {
+    Http::fake(['*' => fakeOpenRouterResponse('done')]);
+
+    agent(tools: [(new WebSearch)->location(city: 'San Francisco', country: 'US')])->prompt('Search the web', provider: 'openrouter');
+
+    Http::assertSent(function (Request $request): bool {
+        $body = json_decode($request->body(), true);
+        $tool = collect(data_get($body, 'tools'))->firstWhere('type', 'openrouter:web_search');
+
+        return data_get($tool, 'parameters.user_location') === [
+            'type' => 'approximate',
+            'city' => 'San Francisco',
+            'country' => 'US',
+        ];
+    });
+});
+
 test('web search tool forwards provider options into parameters', function (): void {
     Http::fake(['*' => fakeOpenRouterResponse('done')]);
 
@@ -239,5 +248,44 @@ test('tool with a name() method emits the declared name', function (): void {
         $names = collect(data_get($body, 'tools'))->pluck('function.name')->all();
 
         return in_array('my_custom_tool', $names, true);
+    });
+});
+
+test('tool with Strict attribute sends strict true', function (): void {
+    Http::fake(['*' => fakeOpenRouterResponse('42')]);
+
+    agent(tools: [new RandomNumberGenerator])->prompt('Give me a random number', provider: 'openrouter');
+
+    Http::assertSent(function (Request $request): bool {
+        $function = collect(data_get(json_decode($request->body(), true), 'tools'))
+            ->firstWhere('function.name', 'RandomNumberGenerator')['function'];
+
+        return $function === [
+            'name' => 'RandomNumberGenerator',
+            'description' => 'This tool can be used to generate cryptographically secure random numbers.',
+            'parameters' => [
+                'type' => 'object',
+                'properties' => [
+                    'min' => ['description' => 'The minimum value of the random number', 'default' => 1, 'type' => 'integer'],
+                    'max' => ['description' => 'The maximum value of the random number', 'default' => 100, 'type' => 'integer'],
+                ],
+                'required' => ['min', 'max'],
+                'additionalProperties' => false,
+            ],
+            'strict' => true,
+        ];
+    });
+});
+
+test('tool without Strict attribute omits strict', function (): void {
+    Http::fake(['*' => fakeOpenRouterResponse('ok')]);
+
+    agent(tools: [new NonStrictTool])->prompt('Hi', provider: 'openrouter');
+
+    Http::assertSent(function (Request $request): bool {
+        $function = collect(data_get(json_decode($request->body(), true), 'tools'))
+            ->firstWhere('function.name', 'NonStrictTool')['function'];
+
+        return ! array_key_exists('strict', $function);
     });
 });

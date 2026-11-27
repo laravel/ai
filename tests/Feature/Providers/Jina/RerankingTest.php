@@ -2,6 +2,7 @@
 
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Exceptions\RateLimitedException;
@@ -54,7 +55,9 @@ test('reranking response is correctly parsed into RankedDocuments', function ():
         ->and($response->first()->document)->toBe('Laravel is a PHP framework')
         ->and($response->first()->score)->toBe(0.95)
         ->and($response->meta->provider)->toBe('jina')
-        ->and($response->meta->model)->toBe('jina-reranker-v3');
+        ->and($response->meta->model)->toBe('jina-reranker-v3')
+        ->and($response->raw)->toBeInstanceOf(Response::class)
+        ->and($response->raw->json('usage.total_tokens'))->toBe(25);
 });
 
 test('reranking request sends bearer token', function (): void {
@@ -70,7 +73,7 @@ test('reranking uses default model when none specified', function (): void {
 
     Reranking::of(['Doc A', 'Doc B'])->rerank('query', provider: 'jina');
 
-    Http::assertSent(fn (Request $request): bool => json_decode($request->body(), true)['model'] === 'jina-reranker-v3');
+    Http::assertSent(fn (Request $request): bool => json_decode($request->body(), true)['model'] === 'jina-reranker-v3.5');
 });
 
 test('reranking maps documents by index when results are returned out of order', function (): void {

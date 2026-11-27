@@ -11,7 +11,9 @@ use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\CanActAsTool;
 use Laravel\Ai\Contracts\Gateway\StepTextGateway;
+use Laravel\Ai\Contracts\HasStructuredOutput;
 use Laravel\Ai\Contracts\Providers\SupportsToolSearch;
+use Laravel\Ai\Contracts\Providers\SupportsWebSearch;
 use Laravel\Ai\Contracts\Providers\TextProvider;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Events\InvokingTool;
@@ -29,7 +31,9 @@ use Laravel\Ai\Messages\AssistantMessage;
 use Laravel\Ai\Messages\Message;
 use Laravel\Ai\Messages\ToolResultMessage;
 use Laravel\Ai\Promptable;
+use Laravel\Ai\Providers\Tools\CodeExecution;
 use Laravel\Ai\Providers\Tools\ToolSearch;
+use Laravel\Ai\Providers\Tools\WebFetch;
 use Laravel\Ai\Providers\Tools\WebSearch;
 use Laravel\Ai\Responses\AgentResponse;
 use Laravel\Ai\Responses\Data\FinishReason;
@@ -38,12 +42,16 @@ use Laravel\Ai\Responses\Data\TextUsage;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Responses\Data\ToolResult as ToolResultData;
 use Laravel\Ai\Responses\StreamableAgentResponse;
+use Laravel\Ai\Responses\StructuredAgentResponse;
 use Laravel\Ai\Streaming\Events\Error;
 use Laravel\Ai\Streaming\Events\StreamEnd;
 use Laravel\Ai\Streaming\Events\StreamEvent;
 use Laravel\Ai\Streaming\Events\TextDelta;
 use Laravel\Ai\Streaming\Events\ToolApprovalRequest;
 use Laravel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
+use Laravel\Ai\Streaming\Events\ToolInputDelta;
+use Laravel\Ai\Streaming\Events\ToolInputError;
+use Laravel\Ai\Streaming\Events\ToolInputStart;
 use Laravel\Ai\Streaming\Events\ToolResult as ToolResultEvent;
 use Laravel\Ai\Tools\AgentTool;
 use Laravel\Ai\Tools\Request;
@@ -198,6 +206,87 @@ test('it emits streamed approval requests without executing gated tools', functi
         ->and(collect($events)->whereInstanceOf(StreamEnd::class))->toHaveCount(1);
 });
 
+test('it fails a streamed tool input that the step never called', function (): void {
+    $toolCall = new ToolCall('call-done', 'search', ['q' => 'a'], 'call-done');
+    $gateway = new TextGenerationLoopFakeGateway(streams: [
+        textGenerationLoopStreamStep(
+            events: [
+                new ToolInputStart('input-start-1', 'call-done', 'search', time()),
+                new ToolInputDelta('input-delta-1', 'call-done', '{"q":"a"}', time()),
+                new ToolCallEvent('tool-call-event', $toolCall, time()),
+                new ToolInputStart('input-start-2', 'call-cut', 'search', time()),
+                new ToolInputDelta('input-delta-2', 'call-cut', '{"q":', time()),
+            ],
+            returns: new StepResponse('', [], FinishReason::Length, new TextUsage, new Meta('fake', 'model')),
+        ),
+    ]);
+
+    $events = array_values(iterator_to_array((new TextGenerationLoop($gateway))->stream('invocation-1', textGenerationLoopProvider(), 'model', null)));
+
+    expect(array_map(fn (StreamEvent $event): string => $event::class, $events))->toBe([
+        ToolInputStart::class,
+        ToolInputDelta::class,
+        ToolCallEvent::class,
+        ToolInputStart::class,
+        ToolInputDelta::class,
+        ToolInputError::class,
+        StreamEnd::class,
+    ])->and($events[5])
+        ->toolId->toBe('call-cut')
+        ->toolName->toBe('search')
+        ->input->toBe('{"q":')
+        ->error->toBe('This tool call was not executed because its input did not complete.');
+});
+
+test('it fails an unfinished tool input once, in the step that started it', function (): void {
+    $tool = new TextGenerationLoopCountingTool;
+    $toolCall = new ToolCall('call-done', TextGenerationLoopCountingTool::class, [], 'call-done');
+    $gateway = new TextGenerationLoopFakeGateway(streams: [
+        textGenerationLoopStreamStep(
+            events: [
+                new ToolInputStart('input-start-1', 'call-cut', 'search', time()),
+                new ToolCallEvent('tool-call-event', $toolCall, time()),
+            ],
+            returns: new StepResponse('', [$toolCall], FinishReason::ToolCalls, new TextUsage, new Meta('fake', 'model')),
+        ),
+        textGenerationLoopStreamStep(
+            events: [new TextDelta('text-delta', 'message-2', 'done', time())],
+            returns: new StepResponse('done', [], FinishReason::Stop, new TextUsage, new Meta('fake', 'model')),
+        ),
+    ]);
+
+    $events = iterator_to_array((new TextGenerationLoop($gateway))->stream(
+        'invocation-1', textGenerationLoopProvider(), 'model', null, [], [$tool], null, new TextGenerationOptions(maxSteps: 2),
+    ));
+
+    expect(array_map(fn (StreamEvent $event): string => $event::class, array_values($events)))->toBe([
+        ToolInputStart::class,
+        ToolCallEvent::class,
+        ToolInputError::class,
+        ToolResultEvent::class,
+        TextDelta::class,
+        StreamEnd::class,
+    ]);
+});
+
+test('it does not fail a streamed tool input when the step errors', function (): void {
+    $gateway = new TextGenerationLoopFakeGateway(streams: [
+        textGenerationLoopStreamStep(events: [
+            new ToolInputStart('input-start-1', 'call-cut', 'search', time()),
+            new Error('error-1', 'server_error', 'Server overloaded', false, time()),
+        ]),
+    ]);
+
+    $events = [];
+
+    expect(function () use ($gateway, &$events): void {
+        foreach ((new TextGenerationLoop($gateway))->stream('invocation-1', textGenerationLoopProvider(), 'model', null) as $event) {
+            $events[] = $event;
+        }
+    })->toThrow(StreamErrorException::class)
+        ->and(collect($events)->whereInstanceOf(ToolInputError::class))->toBeEmpty();
+});
+
 test('it resumes a paused step running only the still-pending gated call', function (): void {
     $gated = new TextGenerationLoopApprovableTool;
     $ungated = new TextGenerationLoopCountingTool;
@@ -228,7 +317,8 @@ test('it resumes a paused step running only the still-pending gated call', funct
     expect($gated->calls)->toBe(1)
         ->and($ungated->calls)->toBe(0)
         ->and($response->hasPendingApprovals())->toBeFalse()
-        ->and($response->toolResults->pluck('id')->all())->toBe(['call-ungated', 'call-gated'])
+        ->and($response->toolResults->pluck('id')->all())->toBe(['call-gated', 'call-ungated'])
+        ->and(collect($gateway->messages[0])->whereInstanceOf(ToolResultMessage::class)->first()->toolResults->pluck('id')->all())->toBe(['call-gated', 'call-ungated'])
         ->and($response->text)->toBe('done');
 });
 
@@ -984,41 +1074,74 @@ test('it yields the error and then throws it when a turn errors without a stream
         ->and($thrown?->getMessage())->toBe('Server overloaded');
 });
 
-test('it rejects tool search on a provider that does not support it before calling the gateway', function (): void {
-    $gateway = new TextGenerationLoopFakeGateway;
-    $tools = [new TextGenerationLoopCountingTool, new ToolSearch(tools: [new TextGenerationLoopCountingTool])];
+test('it sends the deferred tools as regular tools when the provider does not support tool search', function (): void {
+    $gateway = new TextGenerationLoopFakeGateway([
+        new StepResponse('done', [], FinishReason::Stop, new TextUsage, new Meta('fake', 'model')),
+    ]);
+    $regular = new TextGenerationLoopCountingTool;
+    $deferred = new TextGenerationLoopCountingTool;
 
-    expect(fn () => (new TextGenerationLoop($gateway))->generate(
+    (new TextGenerationLoop($gateway))->generate(
         textGenerationLoopProvider(),
         'model',
         null,
         [],
-        $tools,
+        [$regular, new ToolSearch(tools: [$deferred])],
         null,
         null,
         null,
-    ))->toThrow(LogicException::class, 'does not support tool search');
+    );
 
-    expect($gateway->generateCalls)->toBe(0);
+    expect($gateway->tools)->toBe([[$regular, $deferred]]);
 });
 
-test('it rejects tool search on a streamed generation for an unsupported provider', function (): void {
-    $gateway = new TextGenerationLoopFakeGateway;
-    $tools = [new TextGenerationLoopCountingTool, new ToolSearch(tools: [new TextGenerationLoopCountingTool])];
+test('it sends the deferred tools as regular tools on a streamed generation when the provider does not support tool search', function (): void {
+    $gateway = new TextGenerationLoopFakeGateway(streams: [
+        textGenerationLoopStreamStep(
+            events: [],
+            returns: new StepResponse('done', [], FinishReason::Stop, new TextUsage, new Meta('fake', 'model')),
+        ),
+    ]);
+    $regular = new TextGenerationLoopCountingTool;
+    $deferred = new TextGenerationLoopCountingTool;
 
-    expect(fn () => iterator_to_array((new TextGenerationLoop($gateway))->stream(
+    iterator_to_array((new TextGenerationLoop($gateway))->stream(
         'invocation-1',
         textGenerationLoopProvider(),
         'model',
         null,
         [],
-        $tools,
+        [$regular, new ToolSearch(tools: [$deferred])],
         null,
         null,
         null,
-    )))->toThrow(LogicException::class, 'does not support tool search');
+    ));
 
-    expect($gateway->streamCalls)->toBe(0);
+    expect($gateway->tools)->toBe([[$regular, $deferred]]);
+});
+
+test('it drops provider tools the provider does not support before calling the gateway', function (): void {
+    $gateway = new TextGenerationLoopFakeGateway([
+        new StepResponse('done', [], FinishReason::Stop, new TextUsage, new Meta('fake', 'model')),
+    ]);
+    $regular = new TextGenerationLoopCountingTool;
+    $webSearch = new WebSearch;
+
+    $provider = Mockery::mock(TextProvider::class, SupportsWebSearch::class);
+    $provider->shouldReceive('name')->andReturn('fake');
+
+    (new TextGenerationLoop($gateway))->generate(
+        $provider,
+        'model',
+        null,
+        [],
+        [$regular, new WebFetch, $webSearch, new CodeExecution],
+        null,
+        null,
+        null,
+    );
+
+    expect($gateway->tools)->toBe([[$regular, $webSearch]]);
 });
 
 test('it rejects more than one tool search wrapper on a supporting provider', function (): void {
@@ -1096,6 +1219,8 @@ class TextGenerationLoopFakeGateway implements StepTextGateway
 
     public array $messages = [];
 
+    public array $tools = [];
+
     public function __construct(
         public array $steps = [],
         public array $streams = [],
@@ -1115,6 +1240,7 @@ class TextGenerationLoopFakeGateway implements StepTextGateway
         $this->generateCalls++;
         $this->contexts[] = $stepContext;
         $this->messages[] = $messages;
+        $this->tools[] = $tools;
 
         return array_shift($this->steps);
     }
@@ -1133,6 +1259,7 @@ class TextGenerationLoopFakeGateway implements StepTextGateway
     ): Generator {
         $this->streamCalls++;
         $this->contexts[] = $stepContext;
+        $this->tools[] = $tools;
 
         [$events, $result] = array_shift($this->streams);
 
@@ -1405,6 +1532,25 @@ test('a sub-agent reports its output again once it has written enough of it', fu
         ->toBe([300, 600]);
 });
 
+test('a sub-agent writing a tool input does not report its unchanged output again', function (): void {
+    $tool = textGenerationLoopAgentTool(fn (): Generator => yield from [
+        new TextDelta('sub-delta', 'sub-message', 'Looking it up.', time()),
+        new ToolInputStart('sub-input-start', 'sub-call', 'search', time()),
+        ...array_map(
+            fn (int $index): ToolInputDelta => new ToolInputDelta("sub-input-{$index}", 'sub-call', '"a",', time()),
+            range(1, 20),
+        ),
+        new StreamEnd('sub-end', FinishReason::Stop->value, new TextUsage, time()),
+    ]);
+    $toolCall = new ToolCall('call-sub-agent', 'research_agent', ['task' => 'Research'], 'call-sub-agent');
+
+    $preliminary = collect(textGenerationLoopSubAgentStream([$tool], [$toolCall]))
+        ->whereInstanceOf(ToolResultEvent::class)
+        ->filter(fn (ToolResultEvent $event): bool => $event->preliminary);
+
+    expect($preliminary)->toHaveCount(1);
+});
+
 test('preliminary output joins the text of separate sub-agent steps the way the final result does', function (): void {
     $events = [
         new TextDelta('sub-delta-1', 'sub-message-1', 'First step.', time()),
@@ -1452,6 +1598,39 @@ test('a sub-agent runs synchronously through the non-streaming loop', function (
 
     expect($response->text)->toBe('done')
         ->and($response->toolResults[0]->result)->toBe('synchronous result');
+});
+
+test('a structured sub-agent answers through a regular prompt in the streamed loop', function (): void {
+    $parent = null;
+
+    $agent = Double::for(Agent::class, CanActAsTool::class, HasStructuredOutput::class);
+    $agent->allows('name')->returns('research_agent');
+    $agent->expects('stream')->never();
+    $agent->expects('prompt')->resolves(function () use (&$parent): StructuredAgentResponse {
+        $parent = ParentInvocation::current();
+
+        return new StructuredAgentResponse(
+            'sub-invocation', ['answer' => 42], '{"answer":42}', new TextUsage(3, 4), new Meta('fake', 'sub-model')
+        );
+    });
+
+    $invoked = [];
+
+    $dispatcher = new Dispatcher;
+
+    $dispatcher->listen(ToolInvoked::class, function (ToolInvoked $event) use (&$invoked): void {
+        $invoked[] = $event->result;
+    });
+
+    $toolCall = new ToolCall('call-sub-agent', 'research_agent', ['task' => 'Research'], 'call-sub-agent');
+
+    textGenerationLoopSubAgentStream([new AgentTool($agent)], [$toolCall], context: new RunContext(
+        'invocation-1', Double::for(Agent::class), textGenerationLoopProvider(), 'model', $dispatcher,
+    ));
+
+    expect($parent[0])->toBe('invocation-1')
+        ->and($parent[1])->not->toBeNull()
+        ->and($invoked)->toBe(['{"answer":42}']);
 });
 
 test('a sub-agent is not executed on the final streamed step', function (): void {

@@ -22,6 +22,7 @@ use Laravel\Ai\Gateway\Bedrock\Concerns\MapsAttachments;
 use Laravel\Ai\Gateway\Cohere\Concerns\ParsesEmbeddings;
 use Laravel\Ai\Gateway\Concerns\DecodesStructuredOutput;
 use Laravel\Ai\Gateway\Concerns\HandlesFailoverErrors;
+use Laravel\Ai\Gateway\Concerns\StreamsToolInput;
 use Laravel\Ai\Gateway\StepContext;
 use Laravel\Ai\Gateway\StepResponse;
 use Laravel\Ai\Gateway\TextGenerationOptions;
@@ -59,8 +60,17 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
     use JoinsReasoning;
     use MapsAttachments;
     use ParsesEmbeddings;
+    use StreamsToolInput;
 
     protected const STRUCTURED_OUTPUT_TOOL = 'structured_output';
+
+    // Substring match on the model ID, so application inference profile ARNs are not detected.
+    protected const MODELS_REJECTING_FORCED_TOOL_CHOICE = [
+        'claude-sonnet-5-5',
+        'claude-opus-5-5',
+        'claude-fable-5-1',
+        'claude-mythos-5-1',
+    ];
 
     public function __construct()
     {
@@ -144,7 +154,8 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
         StepContext $stepContext,
     ): array {
         $conversationMessages = $this->formatMessages($messages);
-        $schemaTools = $schema ? $this->buildSchemaTools($schema, $tools) : null;
+        $jsonSchema = $schema && $this->rejectsForcedToolChoice($model) ? $schema : null;
+        $schemaTools = $schema && $jsonSchema === null ? $this->buildSchemaTools($schema, $tools) : null;
         $formattedTools = $schemaTools === null && $tools !== [] ? $this->formatTools($tools) : null;
 
         return $this->buildConverseParameters(
@@ -156,6 +167,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
             $tools === [],
             $options,
             isFinalStep: $stepContext->isFinalStep,
+            jsonSchema: $jsonSchema,
         );
     }
 
@@ -214,6 +226,10 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
             );
         }
 
+        if ($structured && $toolCalls === [] && $this->rejectsForcedToolChoice($model)) {
+            $structuredOutput = $output;
+        }
+
         $finishReason = $this->extractFinishReason($result);
 
         if ($toolCalls === [] && $structured && $finishReason === FinishReason::ToolCalls) {
@@ -226,7 +242,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
             finishReason: $finishReason,
             usage: $usage,
             meta: new Meta($provider->name(), $model),
-            structured: $structuredOutput !== null ? $this->decodeStructuredOutput($structuredOutput) : null,
+            structured: $structured ? $this->decodeStructuredOutput($structuredOutput ?? $output) : null,
             replayBlocks: $replayBlocks,
             reasoning: $this->extractReasoning($replayBlocks),
         );
@@ -268,6 +284,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 
         $assistantText = '';
         $pendingToolCalls = [];
+        $incompleteToolCalls = [];
         $toolCalls = [];
         $structuredOutput = null;
         $currentBlockIndex = null;
@@ -322,6 +339,8 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
                         'name' => $start['toolUse']['name'] ?? '',
                         'input' => '',
                     ];
+
+                    yield from $this->toolInputStart($invocationId, $pendingToolCalls[$currentBlockIndex]['id'], $pendingToolCalls[$currentBlockIndex]['name']);
                 }
 
                 continue;
@@ -385,6 +404,8 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
                     $currentReasoningRedacted .= $delta['reasoningContent']['redactedContent'];
                 } elseif (isset($delta['toolUse']['input'], $pendingToolCalls[$index])) {
                     $pendingToolCalls[$index]['input'] .= $delta['toolUse']['input'];
+
+                    yield from $this->toolInputDelta($invocationId, $pendingToolCalls[$index]['id'], $pendingToolCalls[$index]['name'], $delta['toolUse']['input']);
                 }
 
                 continue;
@@ -454,11 +475,17 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
                             ],
                         ];
 
-                        yield (new ToolCallEvent(
+                        $toolCallEvent = (new ToolCallEvent(
                             (string) Str::uuid(),
                             $toolCall,
                             $timestamp,
                         ))->withInvocationId($invocationId);
+
+                        if ($this->isCompleteToolInput($pending['input'])) {
+                            yield $toolCallEvent;
+                        } else {
+                            $incompleteToolCalls[] = [$toolCallEvent, $pending['input']];
+                        }
                     }
 
                     unset($pendingToolCalls[$index]);
@@ -493,6 +520,12 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 
         if ($toolCalls === [] && $structured && $finishReason === FinishReason::ToolCalls) {
             $finishReason = FinishReason::Stop;
+        }
+
+        foreach ($incompleteToolCalls as [$toolCallEvent, $input]) {
+            if (! $this->wasCutOff($input, $finishReason)) {
+                yield $toolCallEvent;
+            }
         }
 
         $replayBlocks = array_values($responseContent);
@@ -654,6 +687,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
      * @param  array<string, mixed>|null  $schemaTools
      * @param  array<string, mixed>|null  $formattedTools  Pre-formatted real tools (used when no schema is active).
      * @param  bool  $toolsEmpty  Whether the caller passed any real tools at all.
+     * @param  array<string, mixed>|null  $jsonSchema
      */
     protected function buildConverseParameters(
         string $model,
@@ -664,6 +698,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
         bool $toolsEmpty,
         ?TextGenerationOptions $options,
         bool $isFinalStep,
+        ?array $jsonSchema = null,
     ): array {
         $parameters = [
             'modelId' => $model,
@@ -689,6 +724,10 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
         }
 
         $parameters = array_merge($parameters, $providerOptions);
+
+        if ($jsonSchema !== null) {
+            $parameters['system'][] = ['text' => $this->jsonInstruction($jsonSchema)];
+        }
 
         $this->ensureValidPromptCacheOrder($options);
 
@@ -787,6 +826,23 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
                 ],
             ], $toolResults),
         ];
+    }
+
+    /**
+     * Determine if the model rejects a forced tool choice, so structured output must come from the text answer.
+     */
+    protected function rejectsForcedToolChoice(string $model): bool
+    {
+        return Str::contains($model, self::MODELS_REJECTING_FORCED_TOOL_CHOICE);
+    }
+
+    /**
+     * Build the system instruction that asks for the final answer as JSON matching the schema.
+     */
+    protected function jsonInstruction(array $schema): string
+    {
+        return "JSON schema:\n".json_encode((new ObjectSchema($schema))->toArray())
+            ."\n\nYou must answer with only a JSON object that matches the JSON schema above. Do not wrap it in markdown fences or include any other text.";
     }
 
     /**
@@ -957,5 +1013,13 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * Generate a unique ID for a stream event.
+     */
+    protected function generateEventId(): string
+    {
+        return (string) Str::uuid();
     }
 }

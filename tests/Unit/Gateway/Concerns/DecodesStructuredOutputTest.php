@@ -102,3 +102,66 @@ test('returns empty array when JSON decodes to a non-array scalar', function ():
     expect($host->decode('"just a string"'))->toBe([])
         ->and($host->decode('42'))->toBe([]);
 });
+
+test('escapes quotes left unescaped inside object keys', function (): void {
+    $host = decoderHost();
+
+    $payload = '{"expected_attributes":{"Jutiklinė juosta ("Touch Bar")":"Yra","Ekrano įstrižainė":"16\""}}';
+
+    expect($host->decode($payload))->toBe([
+        'expected_attributes' => [
+            'Jutiklinė juosta ("Touch Bar")' => 'Yra',
+            'Ekrano įstrižainė' => '16"',
+        ],
+    ]);
+});
+
+test('escapes unescaped key quotes inside arrays and fences without touching values', function (): void {
+    $host = decoderHost();
+
+    $payload = "```json\n{\"items\": [{\"Écran 16\"\" : \"oui, \\\"mat\\\"\"}, {\"plain\": [\"a\", \"b\"]}]}\n```";
+
+    expect($host->decode($payload))->toBe([
+        'items' => [
+            ['Écran 16"' => 'oui, "mat"'],
+            ['plain' => ['a', 'b']],
+        ],
+    ]);
+});
+
+test('strips backticks that do not pair into a fence', function (): void {
+    $host = decoderHost();
+
+    expect($host->decode('``{"ok":true}'))->toBe(['ok' => true])
+        ->and($host->decode('{"ok":true}``'))->toBe(['ok' => true])
+        ->and($host->decode('``{"ok":true}``'))->toBe(['ok' => true]);
+});
+
+test('ignores a comment after the stray closing backticks', function (): void {
+    $host = decoderHost();
+
+    $payload = "{\"ok\":true}\n``{/* asked for the rest */}";
+
+    expect($host->decode($payload))->toBe(['ok' => true]);
+});
+
+test('decodes a json fence that is never closed', function (): void {
+    $host = decoderHost();
+
+    expect($host->decode("```json\n{\"ok\":true}"))->toBe(['ok' => true]);
+});
+
+test('returns empty array rather than picking an object out of surrounding text', function (): void {
+    $host = decoderHost();
+
+    expect($host->decode('{"a":1}{"b":2}'))->toBe([])
+        ->and($host->decode('{"ok":true} hope this helps'))->toBe([])
+        ->and($host->decode('Example: {"name":"x"} Answer: ``{"real":1}``'))->toBe([]);
+});
+
+test('keeps backticks inside string values when the fence lost its delimiters', function (): void {
+    $host = decoderHost();
+
+    expect($host->decode('``{"reply":"type ``x`` here"}``'))->toBe(['reply' => 'type ``x`` here'])
+        ->and($host->decode('``{"code":"```php\necho 1;\n```"}``'))->toBe(['code' => "```php\necho 1;\n```"]);
+});

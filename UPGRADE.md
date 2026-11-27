@@ -1,10 +1,58 @@
 # Upgrade Guide
 
+## Upgrading To 1.4 From 1.3
+
+### OpenAI Billing And Quota Errors Throw `InsufficientCreditsException`
+
+**Likelihood Of Impact: Low**
+
+OpenAI returns billing, spend limit, and quota errors with a 429 status. These errors were previously thrown as `Laravel\Ai\Exceptions\RateLimitedException`. They are now thrown as `Laravel\Ai\Exceptions\InsufficientCreditsException` and are no longer retried after a `Retry-After` delay. This applies to the `insufficient_quota`, `credit_balance_exhausted`, `organization_spend_limit_exceeded`, `project_spend_limit_exceeded`, and `organization_usage_limit_exceeded` error codes.
+
+If your application catches `RateLimitedException` to handle these errors, catch `InsufficientCreditsException` instead:
+
+```php
+use Laravel\Ai\Exceptions\InsufficientCreditsException;
+
+try {
+    // ...
+} catch (InsufficientCreditsException $e) {
+    // ...
+}
+```
+
+Code that catches `FailoverableException` or `AiException` is not affected.
+
+## Upgrading To 1.2 From 1.0
+
+### Classification Signatures Accept Attachments
+
+**Likelihood Of Impact: Low**
+
+Classification is an experimental API, so this change ships in a minor release. It only affects custom classification providers and gateways. `ClassificationProvider::classify()` and `ClassificationGateway::classify()` now accept a trailing `$attachments` argument:
+
+```php
+public function classify(string|array $state, array $questions, ?string $model = null, int $timeout = 30, array $providerOptions = [], array $attachments = []): ClassificationResponse;
+```
+
+Add `array $attachments = []` as the last parameter of the `classify()` method on the corresponding `ClassificationGateway` implementations.
+
 ## Upgrading To 1.0 From 0.11
 
 ### Upgrading Using AI
 
-You can automate your upgrade using [Laravel Boost](https://github.com/laravel/boost). Run the `/upgrade-ai-sdk-v1` slash command in Claude Code, Cursor, OpenCode, Gemini, or VS Code to begin the upgrade. Boost walks your assistant through this guide one change at a time, using your own codebase as context.
+You can automate your upgrade using [Laravel Boost](https://github.com/laravel/boost). First, update Boost to 2.10.0 or later:
+
+```shell
+composer require laravel/boost:^2.10 --dev -W
+```
+
+Then run the `/upgrade-ai-sdk-v1` slash command in your AI assistant.
+
+### Laravel MCP 1.0 Is Required
+
+**Likelihood Of Impact: High**
+
+Laravel AI 1.0 conflicts with `laravel/mcp` versions below 1.0. If your application uses `laravel/mcp` directly, update it to `^1.0` and review the [Laravel MCP upgrade guide](https://github.com/laravel/mcp/blob/main/UPGRADE.md).
 
 ### Conversation Messages Now Store Steps
 

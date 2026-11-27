@@ -9,6 +9,7 @@ use Laravel\Ai\Ai;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\Conversational;
 use Laravel\Ai\Contracts\ConversationStore;
+use Laravel\Ai\Contracts\HasSkills;
 use Laravel\Ai\Contracts\HasStructuredOutput;
 use Laravel\Ai\Contracts\HasTools;
 use Laravel\Ai\Contracts\Tool;
@@ -29,6 +30,7 @@ use Laravel\Ai\Responses\StructuredAgentResponse;
 use Laravel\Ai\Responses\StructuredTextResponse;
 use Laravel\Ai\Responses\TextResponse;
 use Laravel\Ai\Tools\AgentTool;
+use Laravel\Ai\Tools\LoadSkill;
 use Laravel\Ai\Tools\McpServerTool;
 use Laravel\Ai\Tools\McpTool;
 use Throwable;
@@ -68,17 +70,20 @@ trait GeneratesText
 
                     $schema = $agent instanceof HasStructuredOutput ? $agent->schema(new JsonSchemaTypeFactory) : null;
 
+                    $tools = $this->resolveTools($prompt);
+                    $approval = $this->resumableApprovalFor($prompt, $messages, $tools);
+
                     $response = $this->textGenerationLoop()->generate(
                         $this,
                         $prompt->model,
                         (string) $agent->instructions(),
                         $messages,
-                        $this->resolveTools($prompt),
+                        $tools,
                         $schema,
                         TextGenerationOptions::forAgent($agent),
                         $prompt->timeout,
-                        $this->resumableApprovalFor($prompt),
-                        $this->approvalResultRecorderFor($prompt, $resolvedApprovalResults),
+                        $approval,
+                        $this->approvalResultRecorderFor($prompt, $approval, $resolvedApprovalResults),
                         $this->runContextFor($invocationId, $prompt),
                     );
 
@@ -86,8 +91,14 @@ trait GeneratesText
                         $this->throwIfNotResumable($prompt);
                     }
 
-                    $agentResponse = $response instanceof StructuredTextResponse
-                        ? (new StructuredAgentResponse($invocationId, $response->structured, $response->text, $response->usage, $response->meta))
+                    $agentResponse = filled($schema)
+                        ? (new StructuredAgentResponse(
+                            $invocationId,
+                            $response instanceof StructuredTextResponse ? $response->structured : [],
+                            $response->text,
+                            $response->usage,
+                            $response->meta,
+                        ))
                             ->withMessages($response->messages)
                             ->withToolCallsAndResults($response->toolCalls, $response->toolResults)
                             ->withSteps($response->steps)
@@ -160,13 +171,20 @@ trait GeneratesText
      */
     protected function resolveTools(AgentPrompt $prompt): array
     {
-        $tools = $prompt->tools
-            ?? ($prompt->agent instanceof HasTools ? [...$prompt->agent->tools()] : []);
-
         return array_map(
             fn ($tool) => $this->resolveTool($tool),
-            $tools,
+            $prompt->tools ?? $this->declaredTools($prompt->agent),
         );
+    }
+
+    /**
+     * Get the tools the agent declares, including the tool that loads its skills.
+     */
+    protected function declaredTools(Agent $agent): array
+    {
+        $tools = $agent instanceof HasTools ? [...$agent->tools()] : [];
+
+        return $agent instanceof HasSkills ? LoadSkill::mergeInto($tools, $agent) : $tools;
     }
 
     /**

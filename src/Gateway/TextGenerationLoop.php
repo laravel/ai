@@ -14,20 +14,29 @@ use Laravel\Ai\Concerns\JoinsReasoning;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\Gateway\StepTextGateway;
 use Laravel\Ai\Contracts\HasMiddleware;
+use Laravel\Ai\Contracts\Providers\SupportsCodeExecution;
+use Laravel\Ai\Contracts\Providers\SupportsFileSearch;
 use Laravel\Ai\Contracts\Providers\SupportsToolSearch;
+use Laravel\Ai\Contracts\Providers\SupportsWebFetch;
+use Laravel\Ai\Contracts\Providers\SupportsWebSearch;
 use Laravel\Ai\Contracts\Providers\TextProvider;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Exceptions\ApprovalMismatchException;
 use Laravel\Ai\Exceptions\NoSuchToolException;
 use Laravel\Ai\Exceptions\StreamErrorException;
+use Laravel\Ai\Exceptions\ToolExecutionException;
 use Laravel\Ai\Gateway\Concerns\HandlesToolApprovals;
 use Laravel\Ai\Gateway\Concerns\InvokesTools;
 use Laravel\Ai\Messages\AssistantMessage;
 use Laravel\Ai\Messages\Message;
 use Laravel\Ai\Messages\ToolResultMessage;
 use Laravel\Ai\PendingStep;
+use Laravel\Ai\Providers\Tools\CodeExecution;
+use Laravel\Ai\Providers\Tools\FileSearch;
 use Laravel\Ai\Providers\Tools\ProviderTool;
 use Laravel\Ai\Providers\Tools\ToolSearch;
+use Laravel\Ai\Providers\Tools\WebFetch;
+use Laravel\Ai\Providers\Tools\WebSearch;
 use Laravel\Ai\Responses\Data\FinishReason;
 use Laravel\Ai\Responses\Data\Meta;
 use Laravel\Ai\Responses\Data\Step;
@@ -46,6 +55,9 @@ use Laravel\Ai\Streaming\Events\TextEnd;
 use Laravel\Ai\Streaming\Events\TextStart;
 use Laravel\Ai\Streaming\Events\ToolApprovalRequest;
 use Laravel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
+use Laravel\Ai\Streaming\Events\ToolInputDelta;
+use Laravel\Ai\Streaming\Events\ToolInputError;
+use Laravel\Ai\Streaming\Events\ToolInputStart;
 use Laravel\Ai\Streaming\Events\ToolResult as ToolResultEvent;
 use Laravel\Ai\Tools\AgentTool;
 use Laravel\Ai\Tools\Request;
@@ -92,7 +104,9 @@ class TextGenerationLoop
         ?Closure $recordApprovalResults = null,
         ?RunContext $context = null,
     ): TextResponse {
-        $this->ensureToolSearchIsApplicable($provider, $tools);
+        $this->ensureSingleToolSearch($tools);
+
+        $tools = $this->toolsSupportedBy($provider, $tools);
 
         $middleware = $this->middlewareFor($options);
         $steps = new Collection;
@@ -113,8 +127,7 @@ class TextGenerationLoop
             }
 
             if (! $resumption->shouldContinue) {
-                return (new TextResponse('', new TextUsage, new Meta($provider->name(), $model)))
-                    ->withMessages(collect($newMessages));
+                return $this->emptyResponse($provider, $model, $newMessages);
             }
         } else {
             $allMessages = $this->settleAbandonedToolCalls($messages);
@@ -142,7 +155,7 @@ class TextGenerationLoop
             $attempt = null;
 
             try {
-                $lastResult = $this->runStep($pending, $middleware, function (PendingStep $step) use ($provider, $previous, $context, $allMessages, $continuationToken, &$attempt): StepResult {
+                $stepResult = $this->runStep($pending, $middleware, function (PendingStep $step) use ($provider, $previous, $context, $allMessages, $continuationToken, &$attempt): StepResult {
                     return $attempt = $this->attempt($step, $previous, $allMessages, $continuationToken, $context, fn (StepContext $stepContext): StepResponse => $this->gateway->generateTextStep(
                         $provider,
                         $step->model,
@@ -154,7 +167,13 @@ class TextGenerationLoop
                         $step->timeout,
                         $stepContext,
                     ));
-                })->response();
+                });
+
+                if ($stepResult->stopped()) {
+                    break;
+                }
+
+                $lastResult = $stepResult->response();
             } catch (Throwable $exception) {
                 $this->stepFailed($context, $attempt, $exception);
 
@@ -199,7 +218,9 @@ class TextGenerationLoop
             $previous = $prepared;
         }
 
-        return $this->buildFinalResponse($steps, $newMessages, $lastResult);
+        return $lastResult === null
+            ? $this->emptyResponse($provider, $model, $newMessages)
+            : $this->buildFinalResponse($steps, $newMessages, $lastResult);
     }
 
     /**
@@ -223,7 +244,9 @@ class TextGenerationLoop
         ?array $validatedApproval = null,
         ?RunContext $context = null,
     ): Generator {
-        $this->ensureToolSearchIsApplicable($provider, $tools);
+        $this->ensureSingleToolSearch($tools);
+
+        $tools = $this->toolsSupportedBy($provider, $tools);
 
         $middleware = $this->middlewareFor($options);
         $steps = new Collection;
@@ -306,7 +329,14 @@ class TextGenerationLoop
                     });
                 });
 
+                if ($stepResult->stopped()) {
+                    $finalReason = FinishReason::Cancelled;
+
+                    break;
+                }
+
                 $reasoningDeltas = [];
+                $unfinishedToolInputs = [];
 
                 foreach ($stepResult as $event) {
                     yield $event;
@@ -318,10 +348,18 @@ class TextGenerationLoop
                     if ($event instanceof ReasoningDelta) {
                         $reasoningDeltas[] = $event;
                     }
+
+                    $unfinishedToolInputs = $this->unfinishedToolInputs($unfinishedToolInputs, $event);
                 }
 
                 $prepared = $attempt?->step ?? $pending;
                 $result = $stepResult->response();
+
+                if ($result instanceof StepResponse) {
+                    foreach ($this->unfinishedToolInputErrors($unfinishedToolInputs, $invocationId) as $error) {
+                        yield $error;
+                    }
+                }
 
                 if (! $stepResult->streamed() && $result instanceof StepResponse) {
                     yield from $this->eventsFor($invocationId, $provider, $prepared->model, $result);
@@ -642,12 +680,55 @@ class TextGenerationLoop
 
             $events = $this->executeAgentToolStreaming($tool, $toolCall->arguments, $toolCall->id, $context);
 
-            yield from $this->preliminaryToolResults($events, $toolCall, $invocationId);
+            try {
+                yield from $this->preliminaryToolResults($events, $toolCall, $invocationId);
 
-            $toolResults[] = $this->recordedToolResult($this->toolResult($toolCall, $events->getReturn()), $context);
+                $toolResults[] = $this->recordedToolResult($this->toolResult($toolCall, $events->getReturn()), $context);
+            } catch (ToolExecutionException $exception) {
+                $toolResults[] = $this->recordedToolResult($this->failedToolResult($toolCall, $exception), $context);
+            }
         }
 
         return [$toolResults, $pendingApprovals];
+    }
+
+    /**
+     * Get the input of each tool call the step has started streaming but not yet called, updated with the given event.
+     *
+     * @param  array<string, array{name: string, input: string}>  $toolInputs
+     * @return array<string, array{name: string, input: string}>
+     */
+    protected function unfinishedToolInputs(array $toolInputs, StreamEvent $event): array
+    {
+        if ($event instanceof ToolInputStart) {
+            $toolInputs[$event->toolId] = ['name' => $event->toolName, 'input' => ''];
+        } elseif ($event instanceof ToolInputDelta && isset($toolInputs[$event->toolId])) {
+            $toolInputs[$event->toolId]['input'] .= $event->delta;
+        } elseif ($event instanceof ToolCallEvent) {
+            unset($toolInputs[$event->toolCall->id]);
+        }
+
+        return $toolInputs;
+    }
+
+    /**
+     * Get the errors for the tool calls whose input started streaming but that the step never called, such as one cut off by the token limit.
+     *
+     * @param  array<string, array{name: string, input: string}>  $toolInputs
+     * @return Generator<int, ToolInputError>
+     */
+    protected function unfinishedToolInputErrors(array $toolInputs, string $invocationId): Generator
+    {
+        foreach ($toolInputs as $id => $toolInput) {
+            yield (new ToolInputError(
+                $this->generateEventId(),
+                $id,
+                $toolInput['name'],
+                $toolInput['input'],
+                'This tool call was not executed because its input did not complete.',
+                time(),
+            ))->withInvocationId($invocationId);
+        }
     }
 
     /**
@@ -663,6 +744,11 @@ class TextGenerationLoop
         $reportedAt = 0;
 
         foreach ($events as $event) {
+            // A sub-agent writing a tool's input has not changed its output, so there is nothing new to report...
+            if ($event instanceof ToolInputStart || $event instanceof ToolInputDelta || $event instanceof ToolInputError) {
+                continue;
+            }
+
             if ($event instanceof TextDelta) {
                 $deltas[] = $event;
                 $written += strlen($event->delta);
@@ -702,16 +788,23 @@ class TextGenerationLoop
 
         $startedAt = hrtime(true);
 
-        $events = $tool->stream(new Request($arguments, $toolCallId, $toolInvocationId));
+        // Only the sub-agent itself may fail the tool call, so a listener that throws is never reported as a tool failure...
+        try {
+            $events = $tool->stream(new Request($arguments, $toolCallId, $toolInvocationId));
 
-        // Advanced by hand so every resumption of the child run, not only the first, sees this tool call as its parent...
-        while (ParentInvocation::within($parentInvocationId, $toolInvocationId, fn (): bool => $events->valid())) {
-            yield $events->current();
+            // Advanced by hand so every resumption of the child run, not only the first, sees this tool call as its parent...
+            while (ParentInvocation::within($parentInvocationId, $toolInvocationId, fn (): bool => $events->valid())) {
+                yield $events->current();
 
-            ParentInvocation::within($parentInvocationId, $toolInvocationId, fn () => $events->next());
+                ParentInvocation::within($parentInvocationId, $toolInvocationId, fn () => $events->next());
+            }
+
+            $result = (string) $events->getReturn();
+        } catch (Throwable $exception) {
+            $context?->toolFailed($tool, $arguments, $exception, $toolInvocationId, $this->elapsedMilliseconds($startedAt));
+
+            throw new ToolExecutionException($exception);
         }
-
-        $result = (string) $events->getReturn();
 
         $context?->toolInvoked($tool, $arguments, $result, $toolInvocationId, $this->elapsedMilliseconds($startedAt));
 
@@ -742,15 +835,33 @@ class TextGenerationLoop
      */
     protected function resolvedToolResult(ToolCall $toolCall, ?Tool $tool, bool $isFinalStep, array $tools = [], ?RunContext $context = null): ToolResult
     {
-        return $this->recordedToolResult($this->toolResult(
-            $toolCall,
-            match (true) {
-                ! $tool instanceof Tool && $this->repairsToolCalls => "Tool '{$toolCall->name}' does not exist. Available tools: {$this->availableToolNames($tools)}.",
-                $isFinalStep => 'The agent reached its maximum number of steps without running this tool call.',
-                default => $this->executeTool($tool, $toolCall->arguments, $toolCall->id, $context),
-            },
-            failed: ! $tool instanceof Tool || $isFinalStep,
-        ), $context);
+        return $this->recordedToolResult(match (true) {
+            ! $tool instanceof Tool && $this->repairsToolCalls => $this->toolResult($toolCall, "Tool '{$toolCall->name}' does not exist. Available tools: {$this->availableToolNames($tools)}.", failed: true),
+            $isFinalStep => $this->toolResult($toolCall, 'The agent reached its maximum number of steps without running this tool call.', failed: true),
+            default => $this->executedToolResult($toolCall, $tool, $context),
+        }, $context);
+    }
+
+    /**
+     * Execute the tool for the given call, returning a failure to the model instead of ending the run.
+     */
+    protected function executedToolResult(ToolCall $toolCall, Tool $tool, ?RunContext $context = null): ToolResult
+    {
+        try {
+            return $this->toolResult($toolCall, $this->executeTool($tool, $toolCall->arguments, $toolCall->id, $context));
+        } catch (ToolExecutionException $exception) {
+            return $this->failedToolResult($toolCall, $exception);
+        }
+    }
+
+    /**
+     * Report the given tool failure and turn it into a result the model can react to.
+     */
+    protected function failedToolResult(ToolCall $toolCall, ToolExecutionException $exception): ToolResult
+    {
+        report($exception->exception);
+
+        return $this->toolResult($toolCall, 'The tool call failed: '.$exception->exception->getMessage(), failed: true);
     }
 
     /**
@@ -922,6 +1033,36 @@ class TextGenerationLoop
     }
 
     /**
+     * Determine whether the history ends in a pause a real run could have left: every pending call is for a tool the agent still has, and at least one of them asks for approval.
+     *
+     * @param  Message[]  $messages
+     * @param  array<Tool|ProviderTool>  $tools
+     */
+    public function pausedForApproval(array $messages, array $tools): bool
+    {
+        [$pendingToolCalls] = $this->pendingToolCalls($messages);
+
+        $pendingTools = $this->toolsForPendingCalls($pendingToolCalls, $tools);
+
+        return ! $pendingTools->containsStrict(null)
+            && $pendingToolCalls->contains(fn (ToolCall $toolCall): bool => $this->approvalForTool($pendingTools[$toolCall->id], $toolCall) instanceof Approval);
+    }
+
+    /**
+     * Find the tool each pending call is for, keyed by the call's id.
+     *
+     * @param  Collection<int, ToolCall>  $pendingToolCalls
+     * @param  array<Tool|ProviderTool>  $tools
+     * @return Collection<string, ?Tool>
+     */
+    protected function toolsForPendingCalls(Collection $pendingToolCalls, array $tools): Collection
+    {
+        return $pendingToolCalls->mapWithKeys(fn (ToolCall $toolCall): array => [
+            $toolCall->id => $this->findTool($toolCall->name, $tools),
+        ]);
+    }
+
+    /**
      * Validate the approval's decisions against the pending tool calls, throwing on any mismatch.
      *
      * @param  array<string, Decision>  $approval
@@ -939,9 +1080,7 @@ class TextGenerationLoop
             fn ($id) => $id === '*',
         );
 
-        $resolvedTools = $pendingToolCalls->mapWithKeys(fn (ToolCall $toolCall) => [
-            $toolCall->id => $this->findTool($toolCall->name, $tools),
-        ]);
+        $resolvedTools = $this->toolsForPendingCalls($pendingToolCalls, $tools);
 
         $approvals = $pendingToolCalls->mapWithKeys(fn (ToolCall $toolCall) => [
             $toolCall->id => $this->approvalForTool($resolvedTools[$toolCall->id], $toolCall),
@@ -1018,6 +1157,15 @@ class TextGenerationLoop
     }
 
     /**
+     * Build the response for a run that ended before any step completed.
+     */
+    protected function emptyResponse(TextProvider $provider, string $model, array $newMessages): TextResponse
+    {
+        return (new TextResponse('', new TextUsage, new Meta($provider->name(), $model)))
+            ->withMessages(collect($newMessages));
+    }
+
+    /**
      * Build the final text response from all generated steps.
      */
     protected function buildFinalResponse(
@@ -1058,24 +1206,33 @@ class TextGenerationLoop
     }
 
     /**
-     * Ensure hosted tool search is only used with a supporting provider and a single wrapper.
+     * Ensure at most one tool search wrapper is registered per request.
      *
      * @param  Tool[]  $tools
      */
-    protected function ensureToolSearchIsApplicable(TextProvider $provider, array $tools): void
+    protected function ensureSingleToolSearch(array $tools): void
     {
-        $wrappers = array_filter($tools, fn ($tool): bool => $tool instanceof ToolSearch);
-
-        if ($wrappers === []) {
-            return;
-        }
-
-        if (! $provider instanceof SupportsToolSearch) {
-            throw new LogicException("Provider [{$provider->name()}] does not support tool search.");
-        }
-
-        if (count($wrappers) > 1) {
+        if (count(array_filter($tools, fn ($tool): bool => $tool instanceof ToolSearch)) > 1) {
             throw new LogicException('Only a single tool search wrapper may be registered per request.');
         }
+    }
+
+    /**
+     * Drop provider tools the provider cannot run, unwrapping tool search into its deferred tools.
+     *
+     * @param  array<Tool|ProviderTool>  $tools
+     * @return array<Tool|ProviderTool>
+     */
+    protected function toolsSupportedBy(TextProvider $provider, array $tools): array
+    {
+        return (new Collection($tools))->flatMap(fn ($tool): array => match (true) {
+            $tool instanceof CodeExecution => $provider instanceof SupportsCodeExecution ? [$tool] : [],
+            $tool instanceof FileSearch => $provider instanceof SupportsFileSearch ? [$tool] : [],
+            $tool instanceof ToolSearch => $provider instanceof SupportsToolSearch ? [$tool] : $tool->tools,
+            $tool instanceof WebFetch => $provider instanceof SupportsWebFetch ? [$tool] : [],
+            $tool instanceof WebSearch => $provider instanceof SupportsWebSearch ? [$tool] : [],
+            $tool instanceof ProviderTool => [],
+            default => [$tool],
+        })->all();
     }
 }

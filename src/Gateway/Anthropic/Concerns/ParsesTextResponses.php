@@ -50,6 +50,7 @@ trait ParsesTextResponses
             $this->extractUsage($data),
             $this->extractFinishReason($data),
             $structured,
+            $data['container']['id'] ?? null,
         );
     }
 
@@ -63,6 +64,7 @@ trait ParsesTextResponses
         TextUsage $usage,
         FinishReason $finishReason,
         bool $structured,
+        ?string $container = null,
     ): StepResponse {
         $text = $this->extractText($content);
         $toolCalls = $this->extractToolCalls($content);
@@ -86,6 +88,11 @@ trait ParsesTextResponses
             $finishReason = FinishReason::Stop;
         }
 
+        // Claude can end a message holding tool_use blocks with end_turn, so the tool calls still need to run.
+        if ($finishReason === FinishReason::Stop && $realToolCalls !== []) {
+            $finishReason = FinishReason::ToolCalls;
+        }
+
         return new StepResponse(
             text: $hasStructuredToolCall && ! empty($structuredData) ? (json_encode($structuredData) ?: '') : $text,
             toolCalls: $realToolCalls,
@@ -93,6 +100,7 @@ trait ParsesTextResponses
             usage: $usage,
             meta: new Meta($provider->name(), $model, $citations),
             structured: $structuredData,
+            continuationToken: $container,
             replayBlocks: $content,
             reasoning: $this->extractReasoning($content),
             providerToolCalls: $this->extractProviderToolCalls($content),
@@ -104,9 +112,46 @@ trait ParsesTextResponses
      */
     protected function extractText(array $content): string
     {
-        $textBlocks = array_filter($content, fn (array $block): bool => ($block['type'] ?? '') === 'text');
+        $text = '';
+        $afterTool = false;
 
-        return implode('', array_column($textBlocks, 'text'));
+        foreach ($content as $block) {
+            $type = $block['type'] ?? '';
+
+            if ($type === 'text') {
+                $blockText = (string) ($block['text'] ?? '');
+                $text .= ($afterTool && $text !== '' ? $this->textSeparator($text, $blockText) : '').$blockText;
+                $afterTool = false;
+            } elseif ($this->isToolBlock($type)) {
+                $afterTool = true;
+            }
+        }
+
+        return $text;
+    }
+
+    /**
+     * Get the separator between text written before a tool block and text written after it.
+     */
+    protected function textSeparator(string $before, string $after): string
+    {
+        return str_ends_with($before, "\n") || str_starts_with($after, "\n") ? '' : "\n\n";
+    }
+
+    /**
+     * Determine if the given block type is a server tool call or its result.
+     */
+    protected function isToolBlock(string $type): bool
+    {
+        return $type === 'server_tool_use' || $this->isProviderToolResultBlock($type);
+    }
+
+    /**
+     * Determine if the given block type is a provider tool result.
+     */
+    protected function isProviderToolResultBlock(string $type): bool
+    {
+        return str_ends_with($type, '_tool_result');
     }
 
     /**
@@ -128,7 +173,7 @@ trait ParsesTextResponses
     {
         return array_values(array_map(
             fn (array $block): ProviderToolCall => new ProviderToolCall($block['tool_use_id'] ?? $block['id'] ?? '', $block['type'], $block),
-            array_filter($content, fn (array $block): bool => ($block['type'] ?? '') === 'server_tool_use' || str_ends_with((string) ($block['type'] ?? ''), '_tool_result')),
+            array_filter($content, fn (array $block): bool => ($block['type'] ?? '') === 'server_tool_use' || $this->isProviderToolResultBlock((string) ($block['type'] ?? ''))),
         ));
     }
 
@@ -158,15 +203,6 @@ trait ParsesTextResponses
 
         foreach ($content as $block) {
             $blockType = $block['type'] ?? '';
-
-            if ($blockType === 'web_search_tool_result') {
-                foreach ($block['search_results'] ?? [] as $result) {
-                    $citations->push(new UrlCitation(
-                        $result['url'] ?? '',
-                        $result['title'] ?? null,
-                    ));
-                }
-            }
 
             if ($blockType === 'web_fetch_tool_result') {
                 $result = $block['content'] ?? [];

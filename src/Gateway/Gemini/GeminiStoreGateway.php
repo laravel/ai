@@ -6,20 +6,25 @@ use DateInterval;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Collection;
+use Illuminate\Support\LazyCollection;
 use Illuminate\Support\Sleep;
+use Illuminate\Support\Str;
 use Laravel\Ai\Contracts\Gateway\StoreGateway;
 use Laravel\Ai\Contracts\Providers\StoreProvider;
+use Laravel\Ai\Enums\StoreDocumentStatus;
 use Laravel\Ai\Exceptions\AiException;
 use Laravel\Ai\Gateway\Concerns\CreatesClient;
-use Laravel\Ai\Gateway\Concerns\HandlesFailoverErrors;
+use Laravel\Ai\Gateway\Concerns\EncodesResourceIds;
 use Laravel\Ai\Providers\Provider;
+use Laravel\Ai\Responses\Data\StoreDocument;
 use Laravel\Ai\Responses\Data\StoreFileCounts;
 use Laravel\Ai\Store;
 
 class GeminiStoreGateway implements StoreGateway
 {
+    use Concerns\HandlesGeminiErrors;
     use CreatesClient;
-    use HandlesFailoverErrors;
+    use EncodesResourceIds;
 
     /**
      * Get a vector store by its ID.
@@ -141,6 +146,64 @@ class GeminiStoreGateway implements StoreGateway
     }
 
     /**
+     * List the documents in a vector store, without file IDs, which Gemini does not return.
+     *
+     * @return LazyCollection<int, StoreDocument>
+     */
+    public function listFiles(StoreProvider $provider, string $storeId): LazyCollection
+    {
+        return LazyCollection::make(function () use ($provider, $storeId) {
+            $storeId = $this->normalizeStoreId($storeId);
+            $pageToken = null;
+
+            do {
+                $response = $this->withErrorHandling($provider->name(), fn () => $this->client($provider)
+                    ->get($this->baseUrl($provider)."/{$storeId}/documents", array_filter([
+                        'pageSize' => 20,
+                        'pageToken' => $pageToken,
+                    ]))->throw());
+
+                foreach ($response->json('documents') ?? [] as $document) {
+                    yield new StoreDocument(
+                        id: basename($document['name']),
+                        status: $this->documentStatus($document['state'] ?? null),
+                        metadata: $this->parseMetadata($document['customMetadata'] ?? []),
+                    );
+                }
+
+                $pageToken = $response->json('nextPageToken');
+            } while (filled($pageToken));
+        });
+    }
+
+    /**
+     * Map a Gemini document state to a document status.
+     */
+    protected function documentStatus(?string $state): ?StoreDocumentStatus
+    {
+        return match ($state) {
+            'STATE_ACTIVE' => StoreDocumentStatus::Completed,
+            'STATE_PENDING' => StoreDocumentStatus::Pending,
+            'STATE_FAILED' => StoreDocumentStatus::Failed,
+            default => null,
+        };
+    }
+
+    /**
+     * Parse metadata from Gemini's custom_metadata format.
+     *
+     * @return array<string, mixed>
+     */
+    protected function parseMetadata(array $metadata): array
+    {
+        return (new Collection($metadata))->mapWithKeys(fn (array $entry): array => [$entry['key'] => match (true) {
+            isset($entry['numericValue']) => $entry['numericValue'],
+            isset($entry['stringListValue']) => $entry['stringListValue']['values'] ?? [],
+            default => $entry['stringValue'] ?? null,
+        }])->all();
+    }
+
+    /**
      * Remove a file from a vector store.
      */
     public function removeFile(StoreProvider $provider, string $storeId, string $documentId): bool
@@ -194,9 +257,7 @@ class GeminiStoreGateway implements StoreGateway
      */
     protected function normalizeStoreId(string $storeId): string
     {
-        return str_starts_with($storeId, 'fileSearchStores/')
-            ? $storeId
-            : "fileSearchStores/{$storeId}";
+        return 'fileSearchStores/'.$this->resourceId(Str::chopStart($storeId, 'fileSearchStores/'));
     }
 
     /**
@@ -204,9 +265,7 @@ class GeminiStoreGateway implements StoreGateway
      */
     protected function normalizeFileId(string $fileId): string
     {
-        return str_starts_with($fileId, 'files/')
-            ? $fileId
-            : "files/{$fileId}";
+        return 'files/'.$this->resourceId(Str::chopStart($fileId, 'files/'));
     }
 
     /**
@@ -214,17 +273,6 @@ class GeminiStoreGateway implements StoreGateway
      */
     protected function normalizeDocumentId(string $storeId, string $documentId): string
     {
-        // Already a full document path...
-        if (str_starts_with($documentId, 'fileSearchStores/')) {
-            return $documentId;
-        }
-
-        $documentId = match (true) {
-            str_starts_with($documentId, 'documents/') => substr($documentId, 10),
-            str_starts_with($documentId, 'files/') => substr($documentId, 6),
-            default => $documentId,
-        };
-
-        return "{$storeId}/documents/{$documentId}";
+        return "{$storeId}/documents/".$this->resourceId(Str::chopStart($documentId, ["{$storeId}/documents/", 'documents/', 'files/']));
     }
 }

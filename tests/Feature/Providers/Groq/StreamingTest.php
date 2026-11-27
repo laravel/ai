@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Exceptions\StreamErrorException;
 use Laravel\Ai\Responses\Data\FinishReason;
 use Laravel\Ai\Streaming\Events\Error;
+use Laravel\Ai\Streaming\Events\ProviderToolEvent;
 use Laravel\Ai\Streaming\Events\StreamEnd;
 use Laravel\Ai\Streaming\Events\StreamStart;
 use Laravel\Ai\Streaming\Events\TextDelta;
@@ -41,6 +42,34 @@ test('streaming emits text events', function (): void {
         ->and($events[3])->toBeInstanceOf(TextDelta::class)->delta->toBe(' world')
         ->and($events[count($events) - 2])->toBeInstanceOf(TextEnd::class)
         ->and($events[count($events) - 1])->toBeInstanceOf(StreamEnd::class);
+});
+
+test('streaming emits provider tool events for executed built-in tools', function (): void {
+    $running = ['name' => 'python', 'index' => 0, 'type' => 'function', 'arguments' => 'print(1 + 1)'];
+    $finished = [...$running, 'output' => "2\n", 'code_results' => [['text' => '2']]];
+
+    Http::fake([
+        'api.groq.com/*' => Http::response(
+            body: $this->ssePayload([
+                $this->chatChunk(['executed_tools' => [$running]]),
+                $this->chatChunk(['executed_tools' => [$finished]]),
+                $this->chatChunk(['content' => '2']),
+                $this->chatChunkFinish('stop', ['prompt_tokens' => 10, 'completion_tokens' => 5]),
+                '[DONE]',
+            ]),
+            status: 200,
+            headers: ['Content-Type' => 'text/event-stream'],
+        ),
+    ]);
+
+    $events = array_values(array_filter($this->collectStreamEvents(), fn ($event) => $event instanceof ProviderToolEvent));
+
+    expect($events)->toHaveCount(2)
+        ->and($events[0]->type)->toBe('python')
+        ->and($events[0]->status)->toBe('in_progress')
+        ->and($events[1]->status)->toBe('completed')
+        ->and($events[1]->data)->toBe($finished)
+        ->and($events[1]->provider)->toBe('groq');
 });
 
 test('streaming handles tool calls', function (): void {
@@ -110,6 +139,43 @@ test('streaming tool call loop emits a single accumulated stream end', function 
         ->and($streamEnds[0]->reason)->toBe(FinishReason::Stop->value)
         ->and($streamEnds[0]->usage->inputTokens)->toBe(30)
         ->and($streamEnds[0]->usage->outputTokens)->toBe(15);
+});
+
+test('streaming emits the tool input as it arrives, before the tool call', function (): void {
+    Http::fake([
+        'api.groq.com/*' => Http::sequence([
+            Http::response(
+                body: $this->ssePayload([
+                    $this->chatChunkToolCallStart(0, 'call_1', 'FixedNumberGenerator'),
+                    $this->chatChunkToolCallDelta(0, ''),
+                    $this->chatChunkToolCallDelta(0, '{"sta'),
+                    $this->chatChunkToolCallDelta(0, 'rt":1}'),
+                    $this->chatChunkFinish('tool_calls', ['prompt_tokens' => 10, 'completion_tokens' => 5]),
+                    '[DONE]',
+                ]),
+                status: 200,
+                headers: ['Content-Type' => 'text/event-stream'],
+            ),
+            Http::response(
+                body: $this->ssePayload([
+                    $this->chatChunk(['role' => 'assistant', 'content' => 'The number is 72019']),
+                    $this->chatChunkFinish('stop', ['prompt_tokens' => 20, 'completion_tokens' => 10]),
+                    '[DONE]',
+                ]),
+                status: 200,
+                headers: ['Content-Type' => 'text/event-stream'],
+            ),
+        ]),
+    ]);
+
+    $events = $this->collectStreamEvents(agent: new ProviderOptionsWithToolsAgent);
+
+    expect(toolInputEvents($events))->toBe([
+        ['start', 'call_1', 'FixedNumberGenerator'],
+        ['delta', 'call_1', '{"sta'],
+        ['delta', 'call_1', 'rt":1}'],
+        ['call', 'call_1', ['start' => 1]],
+    ]);
 });
 
 test('streaming error event stops stream', function (): void {

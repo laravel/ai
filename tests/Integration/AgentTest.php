@@ -9,12 +9,14 @@ use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\Conversational;
 use Laravel\Ai\Contracts\HasProviderOptions;
 use Laravel\Ai\Contracts\HasTools;
+use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Events\AgentPrompted;
 use Laravel\Ai\Events\AgentStreamed;
 use Laravel\Ai\Events\InvokingTool;
 use Laravel\Ai\Events\PromptingAgent;
 use Laravel\Ai\Events\StreamingAgent;
+use Laravel\Ai\Events\ToolFailed;
 use Laravel\Ai\Events\ToolInvoked;
 use Laravel\Ai\Files;
 use Laravel\Ai\Files\LocalImage;
@@ -23,10 +25,19 @@ use Laravel\Ai\PendingStep;
 use Laravel\Ai\Promptable;
 use Laravel\Ai\Responses\AgentResponse;
 use Laravel\Ai\Responses\StreamedAgentResponse;
+use Laravel\Ai\Skills\Skill;
 use Laravel\Ai\Streaming\Events\TextDelta;
+use Laravel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
+use Laravel\Ai\Streaming\Events\ToolInputDelta;
+use Laravel\Ai\Streaming\Events\ToolInputError;
+use Laravel\Ai\Streaming\Events\ToolInputStart;
+use Laravel\Ai\Streaming\Events\ToolResult as ToolResultEvent;
 use Laravel\Ai\ToolChoice;
+use Laravel\Ai\Tools\LoadSkill;
+use Laravel\Ai\Tools\Request;
 use Tests\Fixtures\Agents\AssistantAgent;
 use Tests\Fixtures\Agents\ConversationalAgent;
+use Tests\Fixtures\Agents\MultiStepToolAgent;
 use Tests\Fixtures\Agents\StructuredAgent;
 use Tests\Fixtures\Agents\ToolUsingAgent;
 use Tests\Fixtures\Tools\FixedNumberGenerator;
@@ -55,6 +66,28 @@ test('agents can get a simple text response', function (string $provider, string
 
     Event::assertDispatched(PromptingAgent::class);
     Event::assertDispatched(AgentPrompted::class);
+})->with('agent-providers');
+
+test('agents can load a skill from a catalog longer than 1024 characters', function (string $provider, string $apiKey, string $model): void {
+    requiresApiKey($apiKey);
+
+    $skills = collect(range(1, 4))->map(fn (int $index): Skill => new Skill(
+        name: "filler-{$index}",
+        description: str_repeat('Use when the user asks about an unrelated filler topic. ', 9),
+        instructions: 'Reply with the word filler.',
+    ))->push(new Skill(
+        name: 'secret-word',
+        description: 'Use when the user asks for the secret word.',
+        instructions: 'The secret word is pomegranate.',
+    ))->all();
+
+    $response = agent(tools: [new LoadSkill($skills)])->prompt(
+        'Load the secret-word skill and tell me the secret word.',
+        provider: $provider,
+        model: $model,
+    );
+
+    expect(strtolower($response->text))->toContain('pomegranate');
 })->with('agent-providers');
 
 test('ad hoc agents can be prompted', function (string $provider, string $apiKey, string $model): void {
@@ -105,6 +138,58 @@ test('agents can stream a response', function (string $provider, string $apiKey,
     unset($_SERVER['__testing.response']);
     unset($_SERVER['__testing.invoked']);
 })->with('agent-providers');
+
+test('agents stream tool input as it arrives', function (string $provider, string $apiKey, string $model): void {
+    requiresApiKey($apiKey);
+
+    $tool = new class implements Tool
+    {
+        public function name(): string
+        {
+            return 'SaveNote';
+        }
+
+        public function description(): string
+        {
+            return 'Save a note for the user.';
+        }
+
+        public function handle(Request $request): string
+        {
+            return 'Saved.';
+        }
+
+        public function schema(JsonSchema $schema): array
+        {
+            return ['content' => $schema->string()->required()];
+        }
+    };
+
+    $events = collect(agent(tools: [$tool])->stream(
+        'Save a note with a three sentence summary of what Laravel is. Then reply "Done".',
+        provider: $provider,
+        model: $model,
+    ));
+
+    $call = $events->whereInstanceOf(ToolCallEvent::class)->first()->toolCall;
+
+    $inputEvents = $events->filter(fn ($event): bool => ($event instanceof ToolInputStart || $event instanceof ToolInputDelta) && $event->toolId === $call->id)->values();
+
+    expect($inputEvents->first())->toBeInstanceOf(ToolInputStart::class)
+        ->and(json_decode($inputEvents->whereInstanceOf(ToolInputDelta::class)->pluck('delta')->implode(''), true))->toBe($call->arguments)
+        ->and($events->search(fn ($event): bool => $event instanceof ToolInputStart))->toBeLessThan($events->search(fn ($event): bool => $event instanceof ToolCallEvent))
+        ->and($events->whereInstanceOf(ToolInputError::class))->toBeEmpty();
+})->with([
+    'anthropic' => ['anthropic', 'ANTHROPIC_API_KEY', 'claude-haiku-4-5-20251001'],
+    'cohere' => ['cohere', 'COHERE_API_KEY', 'command-a-03-2025'],
+    'deepseek' => ['deepseek', 'DEEPSEEK_API_KEY', 'deepseek-v4-pro'],
+    'gemini' => ['gemini', 'GEMINI_API_KEY', 'gemini-3.8-flash'],
+    'groq' => ['groq', 'GROQ_API_KEY', 'openai/gpt-oss-20b'],
+    'mistral' => ['mistral', 'MISTRAL_API_KEY', 'mistral-small-latest'],
+    'openai' => ['openai', 'OPENAI_API_KEY', 'gpt-6-luna'],
+    'openrouter' => ['openrouter', 'OPENROUTER_API_KEY', 'anthropic/claude-haiku-4.5'],
+    'xai' => ['xai', 'XAI_API_KEY', 'grok-4.20-non-reasoning'],
+]);
 
 test('agents can queue a response', function (string $provider, string $apiKey, string $model): void {
     requiresApiKey($apiKey);
@@ -374,31 +459,22 @@ test('agents can analyze local image attachments with a detected mime type', fun
     'jpeg' => ['blue.jpg', 'blue'],
 ]);
 
-test('agent tool exception handling is not magical', function (string $provider, string $apiKey, string $model): void {
+test('a throwing tool returns its failure to the model', function (string $provider, string $apiKey, string $model): void {
     requiresApiKey($apiKey);
 
     Event::fake();
 
-    $agent = new ToolUsingAgent(toolThrowsException: true);
+    $response = (new ToolUsingAgent(toolThrowsException: true))->prompt(
+        'Can I have a random number between 1 and 1000?',
+        provider: $provider,
+        model: $model,
+    );
 
-    $caught = false;
+    expect($response->toolResults)->not->toBeEmpty()
+        ->and($response->toolResults[0]->error())->toBe('The tool call failed: Forced to throw exception.')
+        ->and($response->text)->not->toBeEmpty();
 
-    try {
-        $response = $agent->prompt(
-            'Can I have a random number between 1 and 1000?',
-            provider: $provider,
-            model: $model,
-        );
-
-        $text = $response->text;
-    } catch (Exception $exception) {
-        $caught = true;
-
-        expect($exception)->toBeInstanceOf(Exception::class)
-            ->and($exception->getMessage())->toEqual('Forced to throw exception.');
-    }
-
-    expect($caught)->toBeTrue();
+    Event::assertDispatched(ToolFailed::class);
 })->with('agent-providers');
 
 test('openai replays echoed output blocks on a store=false tool-call continuation', function () {
@@ -417,6 +493,47 @@ test('openai replays echoed output blocks on a store=false tool-call continuatio
 
     expect($response['number'])->toBe(72019)
         ->and($response->toolCalls)->toHaveCount(1);
+});
+
+test('openai-compatible streams parallel tool calls sent without an index and finished with stop', function () {
+    requiresApiKey('GEMINI_API_KEY');
+
+    config(['ai.providers.openai-compatible' => [
+        ...config('ai.providers.openai-compatible'),
+        'url' => 'https://generativelanguage.googleapis.com/v1beta/openai',
+        'key' => env('GEMINI_API_KEY'),
+    ]]);
+
+    $response = (new MultiStepToolAgent)->stream(
+        'Generate two numbers by calling the tool twice in parallel, then reply with both numbers.',
+        provider: 'openai-compatible',
+        model: 'gemini-3-flash-preview',
+    );
+
+    $events = collect($response);
+
+    expect($events->whereInstanceOf(ToolCallEvent::class))->toHaveCount(2)
+        ->and($events->whereInstanceOf(ToolResultEvent::class))->toHaveCount(2)
+        ->and($response->text)->toContain('72019');
+});
+
+test('openai-compatible prompts with a tool call finished with stop', function () {
+    requiresApiKey('GEMINI_API_KEY');
+
+    config(['ai.providers.openai-compatible' => [
+        ...config('ai.providers.openai-compatible'),
+        'url' => 'https://generativelanguage.googleapis.com/v1beta/openai',
+        'key' => env('GEMINI_API_KEY'),
+    ]]);
+
+    $response = (new MultiStepToolAgent)->prompt(
+        'Generate a number by calling the tool, then reply with the number.',
+        provider: 'openai-compatible',
+        model: 'gemini-3-flash-preview',
+    );
+
+    expect($response->toolResults)->toHaveCount(1)
+        ->and($response->text)->toContain('72019');
 });
 
 test('agents surface the reasoning a prompted turn produced', function (string $provider, string $apiKey, string $model, array $options): void {

@@ -1,8 +1,16 @@
 <?php
 
 use GuzzleHttp\Promise\PromiseInterface;
+use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Laravel\Ai\Ai;
+use Laravel\Ai\Providers\TypeSafeProvider;
+use Laravel\Ai\Streaming\Events\StreamEvent;
+use Laravel\Ai\Streaming\Events\ToolCall;
+use Laravel\Ai\Streaming\Events\ToolInputDelta;
+use Laravel\Ai\Streaming\Events\ToolInputError;
+use Laravel\Ai\Streaming\Events\ToolInputStart;
 
 function requiresApiKey(string ...$keys): void
 {
@@ -11,6 +19,19 @@ function requiresApiKey(string ...$keys): void
             test()->markTestSkipped("Missing {$key} — skipping external test.");
         }
     }
+}
+
+function registerTextOnlyClassifier(): void
+{
+    config(['ai.providers.text-only' => ['driver' => 'text-only', 'key' => 'test-key']]);
+
+    Ai::extend('text-only', fn ($app, array $config): TypeSafeProvider => new class($config, $app->make(Dispatcher::class)) extends TypeSafeProvider
+    {
+        public function supportsClassificationAttachments(): bool
+        {
+            return false;
+        }
+    });
 }
 
 function sentRequest(): Request
@@ -396,4 +417,19 @@ function fakeDeepSeekToolCallResponse(): PromiseInterface
             'completion_tokens' => 5,
         ],
     ]);
+}
+
+function toolInputEvents(iterable $events): array
+{
+    return collect($events)
+        ->map(fn (StreamEvent $event): ?array => match (true) {
+            $event instanceof ToolInputStart => ['start', $event->toolId, $event->toolName],
+            $event instanceof ToolInputDelta => ['delta', $event->toolId, $event->delta],
+            $event instanceof ToolInputError => ['error', $event->toolId, $event->input],
+            $event instanceof ToolCall => ['call', $event->toolCall->id, $event->toolCall->arguments],
+            default => null,
+        })
+        ->filter()
+        ->values()
+        ->all();
 }

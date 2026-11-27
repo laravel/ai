@@ -58,7 +58,7 @@ test('transcription diarize throws logic exception without sending request', fun
     expect(fn (): TranscriptionResponse => Transcription::fromBase64(base64_encode('fake-audio'), 'audio/mp3')
         ->diarize()
         ->generate(provider: 'openrouter'))
-        ->toThrow(LogicException::class, 'OpenRouter does not support diarized transcription');
+        ->toThrow(LogicException::class, 'OpenRouter does not support diarized transcription. Use the ElevenLabs, Mistral, or Gemini provider for diarization.');
 
     Http::assertNothingSent();
 });
@@ -138,7 +138,7 @@ test('transcription uses default model when none specified', function (): void {
 
     Transcription::fromBase64(base64_encode('fake-audio'), 'audio/mp3')->generate(provider: 'openrouter');
 
-    Http::assertSent(fn (Request $request): bool => json_decode($request->body(), true)['model'] === 'openai/whisper-1');
+    Http::assertSent(fn (Request $request): bool => json_decode($request->body(), true)['model'] === 'openai/gpt-transcribe');
 });
 
 test('transcription response text is correctly parsed', function (): void {
@@ -149,7 +149,15 @@ test('transcription response text is correctly parsed', function (): void {
     expect($response->text)->toBe('Hello, world!')
         ->and($response->segments)->toHaveCount(0)
         ->and($response->meta->provider)->toBe('openrouter')
-        ->and($response->meta->model)->toBe('openai/whisper-1');
+        ->and($response->meta->model)->toBe('openai/gpt-transcribe');
+});
+
+test('the raw transcription response exposes provider specific usage', function (): void {
+    Http::fake(['*' => fakeOpenRouterTranscriptionResponse()]);
+
+    $response = Transcription::fromBase64(base64_encode('fake-audio'), 'audio/mp3')->generate(provider: 'openrouter');
+
+    expect($response->raw->json('usage.cost'))->toBe(0.000100);
 });
 
 test('transcription usage is correctly parsed', function (): void {

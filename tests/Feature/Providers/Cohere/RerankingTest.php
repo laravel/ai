@@ -3,13 +3,13 @@
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Ai;
-use Laravel\Ai\Contracts\Providers\EmbeddingProvider;
-use Laravel\Ai\Contracts\Providers\RerankingProvider;
 use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Exceptions\RateLimitedException;
 use Laravel\Ai\Gateway\CohereGateway;
+use Laravel\Ai\Providers\Provider;
 use Laravel\Ai\Reranking;
 use Laravel\Ai\Responses\Data\RankedDocument;
 
@@ -59,7 +59,9 @@ test('reranking response is correctly parsed into RankedDocuments', function ():
         ->and($response->first()->document)->toBe('Laravel is a PHP framework')
         ->and($response->first()->score)->toBe(0.95)
         ->and($response->meta->provider)->toBe('cohere')
-        ->and($response->meta->model)->toBe('rerank-v3.5');
+        ->and($response->meta->model)->toBe('rerank-v3.5')
+        ->and($response->raw)->toBeInstanceOf(Response::class)
+        ->and($response->raw->json('results.0.relevance_score'))->toBe(0.95);
 });
 
 test('reranking request sends bearer token', function (): void {
@@ -75,7 +77,7 @@ test('reranking uses default model when none specified', function (): void {
 
     Reranking::of(['Doc A', 'Doc B'])->rerank('query', provider: 'cohere');
 
-    Http::assertSent(fn (Request $request): bool => json_decode($request->body(), true)['model'] === 'rerank-v3.5');
+    Http::assertSent(fn (Request $request): bool => json_decode($request->body(), true)['model'] === 'rerank-v4.0-pro');
 });
 
 test('reranking maps documents by index when results are returned out of order', function (): void {
@@ -134,7 +136,7 @@ test('reranking request uses the configured timeout', function (): void {
     {
         public array $timeouts = [];
 
-        protected function client(EmbeddingProvider|RerankingProvider $provider, int $timeout = 30): PendingRequest
+        protected function client(Provider $provider, int $timeout = 30): PendingRequest
         {
             $this->timeouts[] = $timeout;
 

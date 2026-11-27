@@ -20,14 +20,19 @@ use Laravel\Ai\Streaming\Events\TextEnd;
 use Laravel\Ai\Streaming\Events\TextStart;
 use Laravel\Ai\Streaming\Events\ToolApprovalRequest;
 use Laravel\Ai\Streaming\Events\ToolCall;
+use Laravel\Ai\Streaming\Events\ToolInputDelta;
+use Laravel\Ai\Streaming\Events\ToolInputError;
+use Laravel\Ai\Streaming\Events\ToolInputStart;
 use Laravel\Ai\Streaming\Events\ToolResult;
+use Laravel\Ai\Streaming\Protocols\VercelDataProtocol;
+use Laravel\Ai\Vercel\Vercel;
 
-function vercelProtocolParts(array|Closure $events, ?string $messageId = null): array
+function vercelProtocolParts(array|Closure $events, ?string $messageId = null, ?VercelDataProtocol $protocol = null): array
 {
     $stream = $events instanceof Closure ? $events : fn () => yield from $events;
 
     $response = (new StreamableAgentResponse('invocation-1', $stream, new Data\Meta('anthropic', 'claude-sonnet-4-6')))
-        ->usingVercelDataProtocol($messageId)
+        ->usingProtocol($protocol ?? new VercelDataProtocol($messageId))
         ->toResponse(request());
 
     $output = '';
@@ -229,6 +234,23 @@ test('a resumed stream may continue an existing client-side message', function (
 
     expect($parts[0])->toBe(['type' => 'start', 'messageId' => 'client-message-1'])
         ->and(collect($parts)->where('type', 'start'))->toHaveCount(1);
+});
+
+test('a resumed chat streams the approved tool output into its assistant message', function () {
+    $chat = Vercel::chat([
+        ['id' => 'm1', 'role' => 'user', 'parts' => [['type' => 'text', 'text' => 'Delete a.txt']]],
+        ['id' => 'm2', 'role' => 'assistant', 'parts' => [
+            ['type' => 'tool-DeleteFile', 'toolCallId' => 'call-1', 'state' => 'approval-responded', 'input' => ['path' => 'a.txt'], 'approval' => ['id' => 'call-1', 'approved' => true]],
+        ]],
+    ]);
+
+    $parts = vercelProtocolParts([
+        new ToolResult('event-1', new Data\ToolResult('call-1', 'DeleteFile', ['path' => 'a.txt'], 'deleted'), true, null, time()),
+        new StreamEnd('event-2', 'stop', new TextUsage, time()),
+    ], protocol: $chat->protocol());
+
+    expect($parts[0])->toBe(['type' => 'start', 'messageId' => 'm2'])
+        ->and($parts[2])->toBe(['type' => 'tool-output-available', 'toolCallId' => 'call-1', 'output' => 'deleted']);
 });
 
 test('a rejected approval streams as a denied tool output', function () {
@@ -450,6 +472,63 @@ test('a tool executed within the stream emits its input and output parts', funct
         vercelFinishPart(),
         ['type' => 'done'],
     ]);
+});
+
+test('a tool input streamed by the provider emits start and delta parts before the input is available', function () {
+    $parts = vercelProtocolParts([
+        new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
+        new ToolInputStart('event-1', 'call-1', 'GetWeather', time()),
+        new ToolInputDelta('event-2', 'call-1', '{"city":', time()),
+        new ToolInputDelta('event-3', 'call-1', '"Lisbon"}', time()),
+        new ToolCall('event-4', new Data\ToolCall('call-1', 'GetWeather', ['city' => 'Lisbon']), time()),
+        new ToolResult('event-5', new Data\ToolResult('call-1', 'GetWeather', ['city' => 'Lisbon'], 'sunny'), true, null, time()),
+        new StreamEnd('event-6', 'stop', new TextUsage, time()),
+    ]);
+
+    expect($parts)->toBe([
+        ['type' => 'start', 'messageId' => 'msg-1'],
+        ['type' => 'start-step'],
+        ['type' => 'tool-input-start', 'toolCallId' => 'call-1', 'toolName' => 'GetWeather'],
+        ['type' => 'tool-input-delta', 'toolCallId' => 'call-1', 'inputTextDelta' => '{"city":'],
+        ['type' => 'tool-input-delta', 'toolCallId' => 'call-1', 'inputTextDelta' => '"Lisbon"}'],
+        ['type' => 'tool-input-available', 'toolCallId' => 'call-1', 'toolName' => 'GetWeather', 'input' => ['city' => 'Lisbon']],
+        ['type' => 'tool-output-available', 'toolCallId' => 'call-1', 'output' => 'sunny'],
+        ['type' => 'finish-step'],
+        vercelFinishPart(),
+        ['type' => 'done'],
+    ]);
+});
+
+test('a tool input that never completed emits an input error part', function () {
+    $parts = vercelProtocolParts([
+        new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
+        new ToolInputStart('event-1', 'call-1', 'GetWeather', time()),
+        new ToolInputDelta('event-2', 'call-1', '{"city":', time()),
+        new ToolInputError('event-3', 'call-1', 'GetWeather', '{"city":', 'This tool call was not executed because its input did not complete.', time()),
+        new StreamEnd('event-4', 'length', new TextUsage, time()),
+    ]);
+
+    expect($parts)->toBe([
+        ['type' => 'start', 'messageId' => 'msg-1'],
+        ['type' => 'start-step'],
+        ['type' => 'tool-input-start', 'toolCallId' => 'call-1', 'toolName' => 'GetWeather'],
+        ['type' => 'tool-input-delta', 'toolCallId' => 'call-1', 'inputTextDelta' => '{"city":'],
+        ['type' => 'tool-input-error', 'toolCallId' => 'call-1', 'toolName' => 'GetWeather', 'input' => '{"city":', 'errorText' => 'This tool call was not executed because its input did not complete.'],
+        ['type' => 'finish-step'],
+        vercelFinishPart('length'),
+        ['type' => 'done'],
+    ]);
+});
+
+test('a tool input error for a call that never started still emits an input error part', function () {
+    $parts = vercelProtocolParts([
+        new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
+        new ToolInputError('event-1', 'call-1', 'GetWeather', '', 'This tool call was not executed because its input did not complete.', time()),
+        new StreamEnd('event-2', 'stop', new TextUsage, time()),
+    ]);
+
+    // The SDK creates the tool part from the error itself, so nothing needs to have started it...
+    expect($parts[2])->toBe(['type' => 'tool-input-error', 'toolCallId' => 'call-1', 'toolName' => 'GetWeather', 'input' => '', 'errorText' => 'This tool call was not executed because its input did not complete.']);
 });
 
 test('a tool still producing its output emits preliminary parts without changing the run lifecycle', function () {

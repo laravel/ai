@@ -30,6 +30,8 @@ use Laravel\Ai\Responses\Data\Step;
 use Laravel\Ai\Responses\Data\TextUsage;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Responses\Data\ToolResult;
+use Laravel\Ai\Responses\StructuredAgentResponse;
+use Laravel\Ai\Streaming\Events\TextDelta;
 use Throwable;
 
 class DatabaseConversationStore implements ConversationStore, PaginatesConversations, ResolvesPendingApprovals, VerifiesConversationOwnership
@@ -139,7 +141,7 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
         $this->table($this->messagesTable())->insert($this->messageAttributes($messageId, $conversationId, $participantType, $participantId, $now, [
             'agent' => $prompt->agent::class,
             'role' => 'assistant',
-            'content' => $response->text,
+            'content' => $this->contentFor($response, $steps),
             'attachments' => '[]',
             'steps' => $steps->toJson(),
             'usage' => json_encode($response->usage),
@@ -220,10 +222,16 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
             $steps = $this->withoutReplayBlocks($steps);
         }
 
+        $content = $this->contentFor($response, $steps);
+
+        if (blank($content)) {
+            $content = $paused->content;
+        }
+
         $now = now();
 
         $this->table($this->messagesTable())->where('id', $paused->id)->update([
-            'content' => blank($response->text) ? $paused->content : $response->text,
+            'content' => $content,
             'steps' => $steps->toJson(),
             'usage' => json_encode(TextUsage::fromArray($this->decoded($paused->usage))->add($response->usage)),
             'meta' => json_encode($this->mergedMeta($paused, $response, $exception)),
@@ -313,6 +321,22 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
                 ...$result === null ? [] : Arr::only($result->toArray(), ['result', 'denied', 'failed']),
             ];
         })->values()->all();
+    }
+
+    /**
+     * Join the text of the turn's steps the way TextDelta::combine() joins a stream.
+     *
+     * @param  Collection<int, array{content: string, tool_calls: array}>  $steps
+     */
+    protected function contentFor(AgentResponse $response, Collection $steps): string
+    {
+        if ($response instanceof StructuredAgentResponse) {
+            return $response->text;
+        }
+
+        return TextDelta::join($steps
+            ->chunkWhile(fn (array $step, $key, Collection $previous): bool => $previous->last()['tool_calls'] === [])
+            ->map(fn (Collection $steps): string => $steps->pluck('content')->join('')));
     }
 
     /**
@@ -517,10 +541,11 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
     protected function interruptedResultFor(array $toolCall): ToolResult
     {
         return new ToolResult(
-            $toolCall['id'],
-            $toolCall['name'],
-            $toolCall['arguments'] ?? [],
-            'This tool call was interrupted before a result was recorded, so it may or may not have run.',
+            id: $toolCall['id'],
+            name: $toolCall['name'],
+            arguments: $toolCall['arguments'] ?? [],
+            result: 'This tool call was interrupted before a result was recorded, so it may or may not have run.',
+            resultId: $toolCall['result_id'] ?? null,
         );
     }
 
