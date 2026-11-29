@@ -171,6 +171,11 @@ trait HandlesTextStreaming
             }
         }
 
+        // A stream cut off before its finish reason never completed the step...
+        if ($finishReason === null) {
+            return null;
+        }
+
         if ($inReasoning) {
             yield (new ReasoningEnd(
                 $this->generateEventId(),
@@ -208,7 +213,7 @@ trait HandlesTextStreaming
         return new StepResponse(
             text: $currentText,
             toolCalls: $toolCalls,
-            finishReason: $this->extractFinishReason(['finish_reason' => $finishReason ?? '']),
+            finishReason: $this->extractFinishReason(['finish_reason' => $finishReason]),
             usage: $usage ?? new TextUsage(0, 0),
             meta: new Meta($provider->name(), $responseModel),
             replayBlocks: $replayBlocks,

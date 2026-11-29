@@ -384,6 +384,11 @@ trait HandlesTextStreaming
             }
         }
 
+        // A stream cut off before its finish reason never completed the step...
+        if ($stopReason === '') {
+            return null;
+        }
+
         // Closed once the step is over rather than once per block, so the step is one message...
         if ($textStartEmitted) {
             yield (new TextEnd(
