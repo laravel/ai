@@ -2,6 +2,7 @@
 
 namespace Laravel\Ai\Gateway\OpenResponses;
 
+use Generator;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
@@ -13,6 +14,7 @@ use Laravel\Ai\Files\ProviderImage;
 use Laravel\Ai\Gateway\Concerns\HandlesFailoverErrors;
 use Laravel\Ai\Gateway\Concerns\ParsesServerSentEvents;
 use Laravel\Ai\Gateway\OpenAi\Concerns as OpenAi;
+use Laravel\Ai\Gateway\StepResponse;
 use Laravel\Ai\Gateway\TextGenerationOptions;
 use Laravel\Ai\Providers\Provider;
 use Laravel\Ai\Responses\Data\FinishReason;
@@ -22,7 +24,9 @@ class OpenResponsesGateway implements StepTextGateway
     use Concerns\CreatesOpenResponsesClient;
     use HandlesFailoverErrors;
     use OpenAi\BuildsTextRequests;
-    use OpenAi\HandlesTextGeneration;
+    use OpenAi\HandlesTextGeneration {
+        processTextStream as protected processOpenAiTextStream;
+    }
     use OpenAi\HandlesTextSteps;
     use OpenAi\MapsAttachments {
         mapAttachments as protected mapOpenAiAttachments;
@@ -34,7 +38,9 @@ class OpenResponsesGateway implements StepTextGateway
     use OpenAi\ParsesTextResponses {
         extractFinishReason as parseFinishReason;
     }
-    use ParsesServerSentEvents;
+    use ParsesServerSentEvents {
+        parseServerSentEvents as protected parseRawServerSentEvents;
+    }
 
     public function __construct(protected Dispatcher $events)
     {
@@ -145,14 +151,72 @@ class OpenResponsesGateway implements StepTextGateway
     }
 
     /**
+     * Process the Open Responses stream, keeping the completed response's reasoning when the server sent no reasoning deltas.
+     *
+     * @return Generator<int, mixed, mixed, StepResponse|null>
+     */
+    protected function processTextStream(string $invocationId, Provider $provider, string $model, $streamBody): Generator
+    {
+        $response = yield from $this->processOpenAiTextStream($invocationId, $provider, $model, $streamBody);
+
+        if ($response instanceof StepResponse && $response->reasoning === '') {
+            $response->reasoning = $this->extractReasoning($response->replayBlocks);
+        }
+
+        return $response;
+    }
+
+    /**
+     * Parse the stream, normalizing Open Responses events to the shapes the OpenAI stream handling expects.
+     */
+    protected function parseServerSentEvents($streamBody): Generator
+    {
+        foreach ($this->parseRawServerSentEvents($streamBody) as $data) {
+            $type = $data['type'] ?? '';
+
+            if ($type === 'response.reasoning.delta') {
+                $data['type'] = 'response.reasoning_text.delta';
+            }
+
+            if ($type === 'error' || $type === 'response.failed') {
+                $data = ['type' => $type, 'error' => $this->normalizeStreamError($data)];
+            }
+
+            yield $data;
+        }
+    }
+
+    /**
+     * Normalize a stream error event, which may nest its error object or put its fields on the event itself.
+     *
+     * @return array{code: string, message: string}
+     */
+    protected function normalizeStreamError(array $data): array
+    {
+        $error = $data['response']['error'] ?? $data['error'] ?? null;
+
+        if (! is_array($error)) {
+            return [
+                'code' => ($data['code'] ?? null) ?: 'unknown_error',
+                'message' => ($data['message'] ?? null) ?: (is_string($error) && $error !== '' ? $error : 'Unknown error'),
+            ];
+        }
+
+        return [
+            'code' => ($error['code'] ?? null) ?: ($error['type'] ?? null) ?: 'unknown_error',
+            'message' => ($error['message'] ?? null) ?: 'Unknown error',
+        ];
+    }
+
+    /**
      * Validate the Open Responses response data.
      *
      * @throws AiException
      */
-    protected function validateTextResponse(array $data): void
+    protected function validateTextResponse(mixed $data): void
     {
-        if (! $data || isset($data['error'])) {
-            $error = $data['error'] ?? null;
+        if (! is_array($data) || ! $data || isset($data['error'])) {
+            $error = is_array($data) ? ($data['error'] ?? null) : null;
 
             $code = is_array($error)
                 ? (($error['code'] ?? null) ?: ($error['type'] ?? null) ?: 'unknown')

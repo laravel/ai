@@ -414,6 +414,7 @@ test('malformed 200 responses and failed status without error object throw AiExc
         ->toThrow(AiException::class, $expectedMessage);
 })->with([
     'non-json body' => ['<html>Bad Gateway</html>', 'Open Responses Error: [unknown] Unknown Open Responses error.'],
+    'scalar json body' => ['"ok"', 'Open Responses Error: [unknown] Unknown Open Responses error.'],
     'string error field' => [['error' => 'upstream timeout'], 'Open Responses Error: [unknown] upstream timeout'],
     'failed status without error' => [openResponsesBody([], ['status' => 'failed', 'error' => null]), 'The response failed without an error message.'],
 ]);

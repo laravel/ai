@@ -51,20 +51,12 @@ trait HandlesTextGeneration
             $type = $data['type'] ?? '';
 
             if ($type === 'error' || $type === 'response.failed') {
-                $error = $data['response']['error'] ?? $data['error'] ?? null;
-
-                $errorType = is_array($error)
-                    ? (($error['code'] ?? null) ?: ($error['type'] ?? null) ?: 'unknown_error')
-                    : (($data['code'] ?? null) ?: 'unknown_error');
-
-                $errorMessage = is_array($error)
-                    ? ($error['message'] ?? 'Unknown error')
-                    : ($data['message'] ?? 'Unknown error');
+                $error = $data['response']['error'] ?? $data['error'] ?? $data;
 
                 yield (new Error(
                     $this->generateEventId(),
-                    $errorType,
-                    $errorMessage,
+                    $error['code'] ?? 'unknown_error',
+                    $error['message'] ?? 'Unknown error',
                     false,
                     time(),
                 ))->withInvocationId($invocationId);
@@ -145,7 +137,7 @@ trait HandlesTextGeneration
                 continue;
             }
 
-            if (in_array($type, ['response.reasoning_summary_text.delta', 'response.reasoning_text.delta', 'response.reasoning.delta'], true)) {
+            if (in_array($type, ['response.reasoning_summary_text.delta', 'response.reasoning_text.delta'], true)) {
                 $delta = (string) ($data['delta'] ?? '');
 
                 if ($delta !== '') {
@@ -324,7 +316,6 @@ trait HandlesTextGeneration
             meta: new Meta($provider->name(), $responseData['model'] ?? $model),
             continuationToken: $responseId,
             replayBlocks: $this->extractReplayBlocks($responseData['output'] ?? []),
-            reasoning: $this->extractReasoning($responseData['output'] ?? []),
             providerToolCalls: $this->extractProviderToolCalls($responseData['output'] ?? []),
         );
     }
