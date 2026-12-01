@@ -1,14 +1,20 @@
 <?php
 
-use Laravel\Ai\Gateway\OpenAi\Concerns\ParsesTextResponses;
+use Illuminate\Contracts\Events\Dispatcher;
+use Laravel\Ai\Gateway\OpenResponses\OpenResponsesGateway;
 use Laravel\Ai\Responses\Data\FinishReason;
 
 beforeEach(function (): void {
-    $this->parser = new class
+    $this->parser = new class(Mockery::mock(Dispatcher::class)) extends OpenResponsesGateway
     {
-        use ParsesTextResponses {
-            extractText as public;
-            extractFinishReason as public;
+        public function extractText(array $output): string
+        {
+            return parent::extractText($output);
+        }
+
+        public function extractFinishReason(array $data): FinishReason
+        {
+            return parent::extractFinishReason($data);
         }
     };
 });

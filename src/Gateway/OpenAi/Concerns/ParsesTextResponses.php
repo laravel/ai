@@ -76,12 +76,9 @@ trait ParsesTextResponses
      */
     protected function extractText(array $output): string
     {
-        return (new Collection($output))
-            ->filter(fn ($item): bool => is_array($item) && ($item['type'] ?? 'message') === 'message')
-            ->flatMap(fn (array $item): array => is_array($item['content'] ?? null) ? $item['content'] : [])
-            ->filter(fn ($part): bool => is_array($part) && ($part['type'] ?? 'output_text') === 'output_text')
-            ->map(fn (array $part): string => (string) ($part['text'] ?? ''))
-            ->implode('');
+        $lastOutput = last($output);
+
+        return is_array($lastOutput) ? ($lastOutput['content'][0]['text'] ?? '') : '';
     }
 
     /**
@@ -200,10 +197,7 @@ trait ParsesTextResponses
             };
         }
 
-        $lastOutput = (new Collection($data['output'] ?? []))
-            ->reject(fn ($item): bool => is_array($item) && str_contains((string) ($item['type'] ?? ''), ':'))
-            ->last();
-
+        $lastOutput = last($data['output'] ?? []);
         $status = $lastOutput['status'] ?? $data['status'] ?? '';
         $type = $lastOutput['type'] ?? '';
 

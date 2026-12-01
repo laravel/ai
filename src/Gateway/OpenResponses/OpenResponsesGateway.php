@@ -15,6 +15,7 @@ use Laravel\Ai\Gateway\Concerns\ParsesServerSentEvents;
 use Laravel\Ai\Gateway\OpenAi\Concerns as OpenAi;
 use Laravel\Ai\Gateway\TextGenerationOptions;
 use Laravel\Ai\Providers\Provider;
+use Laravel\Ai\Responses\Data\FinishReason;
 
 class OpenResponsesGateway implements StepTextGateway
 {
@@ -30,7 +31,9 @@ class OpenResponsesGateway implements StepTextGateway
         mapMessagesToInput as protected mapOpenAiMessagesToInput;
     }
     use OpenAi\MapsTools;
-    use OpenAi\ParsesTextResponses;
+    use OpenAi\ParsesTextResponses {
+        extractFinishReason as parseFinishReason;
+    }
     use ParsesServerSentEvents;
 
     public function __construct(protected Dispatcher $events)
@@ -113,6 +116,32 @@ class OpenResponsesGateway implements StepTextGateway
     protected function attachmentProviderKey(Provider $provider): Lab|string
     {
         return Lab::tryFrom($provider->name()) ?? $provider->name();
+    }
+
+    /**
+     * Extract the text of every output text part, since Open Responses servers may split a reply across several message items.
+     */
+    protected function extractText(array $output): string
+    {
+        return (new Collection($output))
+            ->filter(fn ($item): bool => is_array($item) && ($item['type'] ?? 'message') === 'message')
+            ->flatMap(fn (array $item): array => is_array($item['content'] ?? null) ? $item['content'] : [])
+            ->filter(fn ($part): bool => is_array($part) && ($part['type'] ?? 'output_text') === 'output_text')
+            ->map(fn (array $part): string => (string) ($part['text'] ?? ''))
+            ->implode('');
+    }
+
+    /**
+     * Extract and map the finish reason, ignoring trailing extension items such as "acme:trace".
+     */
+    protected function extractFinishReason(array $data): FinishReason
+    {
+        $data['output'] = array_values(array_filter(
+            $data['output'] ?? [],
+            fn ($item): bool => ! is_array($item) || ! str_contains((string) ($item['type'] ?? ''), ':'),
+        ));
+
+        return $this->parseFinishReason($data);
     }
 
     /**
