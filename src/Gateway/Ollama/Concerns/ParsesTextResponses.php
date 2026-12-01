@@ -55,7 +55,18 @@ trait ParsesTextResponses
             meta: new Meta($provider->name(), $model),
             structured: $structured ? $this->decodeStructuredOutput($text) : null,
             reasoning: (string) ($message['thinking'] ?? ''),
+            replayBlocks: $this->thinkingReplayBlocks((string) ($message['thinking'] ?? '')),
         );
+    }
+
+    /**
+     * The step's thinking, replayed with its tool calls: thinking models expect it back within the turn.
+     *
+     * @return array<int, array{type: string, thinking: string}>
+     */
+    protected function thinkingReplayBlocks(string $thinking): array
+    {
+        return $thinking === '' ? [] : [['type' => 'reasoning', 'thinking' => $thinking]];
     }
 
     /**
