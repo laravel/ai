@@ -168,6 +168,16 @@ test('provider options resolve by the configured provider name', function (): vo
     Http::assertSent(fn (Request $request): bool => $request['top_logprobs'] === 2 && ! isset($request['ignored']));
 });
 
+test('encrypted reasoning can be requested through the include provider option', function (): void {
+    Http::fake(['*' => Http::response(openResponsesText('Hi'))]);
+
+    (new LabProviderOptionsAgent([
+        'open-responses' => ['include' => ['reasoning.encrypted_content']],
+    ]))->prompt('Hello', provider: 'open-responses');
+
+    Http::assertSent(fn (Request $request): bool => $request['include'] === ['reasoning.encrypted_content']);
+});
+
 test('a failed response throws an Open Responses error', function (): void {
     Http::fake(['*' => Http::response(openResponsesBody([], [
         'status' => 'failed',
@@ -237,7 +247,28 @@ test('streamed reasoning without deltas is kept from the completed response', fu
         ->and($end->steps->last()->reasoning)->toBe('Buffered thought');
 });
 
-test('multi-step tool loops are stateless by default and replay encrypted reasoning', function (): void {
+test('streamed reasoning deltas are kept over the completed response reasoning', function (): void {
+    Http::fake(['*' => Http::response(openResponsesStream([
+        ['type' => 'response.created', 'response' => ['id' => 'resp_1', 'model' => 'local-model']],
+        ['type' => 'response.reasoning.delta', 'delta' => 'Streamed'],
+        ['type' => 'response.output_text.delta', 'delta' => 'Answer'],
+        ['type' => 'response.output_text.done', 'text' => 'Answer'],
+        ['type' => 'response.completed', 'response' => openResponsesBody([
+            ['type' => 'reasoning', 'id' => 'rs_1', 'summary' => [], 'content' => [['type' => 'reasoning_text', 'text' => 'Buffered']]],
+            ['type' => 'message', 'role' => 'assistant', 'status' => 'completed', 'content' => [['type' => 'output_text', 'text' => 'Answer']]],
+        ])],
+    ]), 200, ['Content-Type' => 'text/event-stream'])]);
+
+    $stream = agent()->stream('Hello', provider: 'open-responses');
+
+    foreach ($stream as $event) {
+        //
+    }
+
+    expect($stream->events->whereInstanceOf(StreamEnd::class)->last()->steps->last()->reasoning)->toBe('Streamed');
+});
+
+test('multi-step tool loops are stateless by default and replay reasoning items', function (): void {
     Http::fake([
         '*' => Http::sequence([
             Http::response(openResponsesBody([
@@ -381,7 +412,7 @@ test('streamed open responses reasoning deltas emit reasoning events and populat
     'summary reasoning delta' => ['response.reasoning_summary_text.delta'],
 ]);
 
-test('flat stream error and failed response without nested error fall back to unknown_error', function (array $errorEvent, string $expectedMessage): void {
+test('a failed stream response without an error object falls back to unknown_error', function (array $errorEvent, string $expectedMessage): void {
     Http::fake(['*' => Http::response(openResponsesStream([
         ['type' => 'response.created', 'response' => ['id' => 'resp_1', 'model' => 'local-model']],
         $errorEvent,
@@ -403,7 +434,6 @@ test('flat stream error and failed response without nested error fall back to un
         ->and($error->type)->toBe('unknown_error')
         ->and($error->message)->toBe($expectedMessage);
 })->with([
-    'flat error event without code' => [['type' => 'error', 'message' => 'Flat failure'], 'Flat failure'],
     'response.failed with null error' => [['type' => 'response.failed', 'response' => ['error' => null]], 'Unknown error'],
 ]);
 
@@ -415,7 +445,6 @@ test('malformed 200 responses and failed status without error object throw AiExc
 })->with([
     'non-json body' => ['<html>Bad Gateway</html>', 'Open Responses Error: [unknown] Unknown Open Responses error.'],
     'scalar json body' => ['"ok"', 'Open Responses Error: [unknown] Unknown Open Responses error.'],
-    'string error field' => [['error' => 'upstream timeout'], 'Open Responses Error: [unknown] upstream timeout'],
     'failed status without error' => [openResponsesBody([], ['status' => 'failed', 'error' => null]), 'The response failed without an error message.'],
 ]);
 

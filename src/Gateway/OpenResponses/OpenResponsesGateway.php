@@ -18,6 +18,7 @@ use Laravel\Ai\Gateway\StepResponse;
 use Laravel\Ai\Gateway\TextGenerationOptions;
 use Laravel\Ai\Providers\Provider;
 use Laravel\Ai\Responses\Data\FinishReason;
+use Laravel\Ai\Streaming\Events\ReasoningDelta;
 
 class OpenResponsesGateway implements StepTextGateway
 {
@@ -48,9 +49,7 @@ class OpenResponsesGateway implements StepTextGateway
     }
 
     /**
-     * Determine if the server should receive full stateless conversation history.
-     *
-     * Open Responses servers are not required to store responses, so full history is sent unless "store" is enabled.
+     * Determine if the server should receive full conversation history, which is the default unless store is enabled.
      */
     protected function isStateless(Provider $provider): bool
     {
@@ -151,15 +150,24 @@ class OpenResponsesGateway implements StepTextGateway
     }
 
     /**
-     * Process the Open Responses stream, keeping the completed response's reasoning when the server sent no reasoning deltas.
+     * Process the Open Responses stream, using the completed response's reasoning only when no reasoning deltas were streamed.
      *
      * @return Generator<int, mixed, mixed, StepResponse|null>
      */
     protected function processTextStream(string $invocationId, Provider $provider, string $model, $streamBody): Generator
     {
-        $response = yield from $this->processOpenAiTextStream($invocationId, $provider, $model, $streamBody);
+        $streamedReasoning = false;
+        $stream = $this->processOpenAiTextStream($invocationId, $provider, $model, $streamBody);
 
-        if ($response instanceof StepResponse && $response->reasoning === '') {
+        foreach ($stream as $event) {
+            $streamedReasoning = $streamedReasoning || $event instanceof ReasoningDelta;
+
+            yield $event;
+        }
+
+        $response = $stream->getReturn();
+
+        if ($response instanceof StepResponse && ! $streamedReasoning) {
             $response->reasoning = $this->extractReasoning($response->replayBlocks);
         }
 
@@ -187,20 +195,13 @@ class OpenResponsesGateway implements StepTextGateway
     }
 
     /**
-     * Normalize a stream error event, which may nest its error object or put its fields on the event itself.
+     * Normalize a stream error event's error object.
      *
      * @return array{code: string, message: string}
      */
     protected function normalizeStreamError(array $data): array
     {
-        $error = $data['response']['error'] ?? $data['error'] ?? null;
-
-        if (! is_array($error)) {
-            return [
-                'code' => ($data['code'] ?? null) ?: 'unknown_error',
-                'message' => ($data['message'] ?? null) ?: (is_string($error) && $error !== '' ? $error : 'Unknown error'),
-            ];
-        }
+        $error = $data['response']['error'] ?? $data['error'] ?? [];
 
         return [
             'code' => ($error['code'] ?? null) ?: ($error['type'] ?? null) ?: 'unknown_error',
@@ -224,7 +225,7 @@ class OpenResponsesGateway implements StepTextGateway
 
             $message = is_array($error)
                 ? ($error['message'] ?? 'Unknown Open Responses error.')
-                : (is_string($error) && $error !== '' ? $error : 'Unknown Open Responses error.');
+                : 'Unknown Open Responses error.';
 
             throw new AiException(sprintf('Open Responses Error: [%s] %s', $code, $message));
         }
