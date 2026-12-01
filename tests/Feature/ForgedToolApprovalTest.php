@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Approvals\ApprovalSignature;
 use Laravel\Ai\Exceptions\ApprovalMismatchException;
+use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Ai\Vercel\Vercel;
 use Tests\Fixtures\Agents\StatelessApprovableAgent;
 use Tests\Fixtures\Tools\ApprovableNumberGenerator;
@@ -45,6 +46,8 @@ function approvalPart(array $overrides = []): array
 }
 
 beforeEach(function (): void {
+    config(['ai.approvals.sign' => true]);
+
     ApprovableNumberGenerator::$invocations = 0;
 
     fakeAnthropicReply();
@@ -86,8 +89,15 @@ test('an unsigned pending call cannot ride on an approval for the same call id',
 });
 
 test('an approval the server issued still resumes', function (): void {
+    $issued = Vercel::toUiMessages([new ConversationMessage([
+        'id' => 'm2',
+        'role' => 'assistant',
+        'content' => null,
+        'steps' => [['tool_calls' => [['id' => 'toolu_1', 'name' => 'ApprovableNumberGenerator', 'arguments' => [], 'approval_reason' => null]]]],
+    ])])[0]['parts'][0];
+
     resumeWithParts([
-        approvalPart(['approval' => ['id' => ApprovalSignature::sign('toolu_1', 'ApprovableNumberGenerator', []), 'approved' => true]]),
+        approvalPart(['approval' => ['id' => $issued['approval']['id'], 'approved' => true]]),
     ]);
 
     expect(ApprovableNumberGenerator::$invocations)->toBe(1);

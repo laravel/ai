@@ -134,7 +134,12 @@ class Vercel
                 'state' => $isPending ? 'approval-requested' : 'input-available',
                 'input' => $toolCall['arguments'],
                 ...($isPending
-                    ? ['approval' => ['id' => ApprovalSignature::sign($toolCall['id'], $toolCall['name'], $toolCall['arguments']), 'reason' => $toolCall['approval_reason']]]
+                    ? ['approval' => [
+                        'id' => ApprovalSignature::enabled()
+                            ? ApprovalSignature::sign($toolCall['id'], $toolCall['name'], $toolCall['arguments'])
+                            : $toolCall['id'],
+                        'reason' => $toolCall['approval_reason'],
+                    ]]
                     : []),
             ];
         }
@@ -332,13 +337,14 @@ class Vercel
     }
 
     /**
-     * Determine whether a tool part is settled or carries the signature the server issued for its approval request.
+     * Determine whether a tool part is settled or, when approvals are signed, carries the signature the server issued for it.
      *
      * @param  array<string, mixed>  $part
      */
     protected static function issuedByServer(array $part): bool
     {
-        if (in_array($part['state'] ?? null, ['output-available', 'output-error', 'output-denied'], true)) {
+        if (! ApprovalSignature::enabled()
+            || in_array($part['state'] ?? null, ['output-available', 'output-error', 'output-denied'], true)) {
             return true;
         }
 

@@ -83,7 +83,9 @@ class VercelDataProtocol extends StreamProtocol
                     yield from $this->yieldPart([
                         'type' => 'tool-approval-request',
                         'toolCallId' => $pendingApproval->id,
-                        'approvalId' => ApprovalSignature::sign($pendingApproval->id, $pendingApproval->tool, $pendingApproval->arguments),
+                        'approvalId' => ApprovalSignature::enabled()
+                            ? ApprovalSignature::sign($pendingApproval->id, $pendingApproval->tool, $pendingApproval->arguments)
+                            : $pendingApproval->id,
                         'reason' => $pendingApproval->reason,
                     ]);
                 }

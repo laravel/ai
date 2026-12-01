@@ -8,6 +8,14 @@ use JsonException;
 class ApprovalSignature
 {
     /**
+     * Determine whether the application signs the tool approvals it issues to stateless clients.
+     */
+    public static function enabled(): bool
+    {
+        return (bool) config('ai.approvals.sign', false);
+    }
+
+    /**
      * Sign a pending tool call so it can only be approved as the server issued it.
      *
      * @param  array<string, mixed>  $arguments
@@ -31,7 +39,6 @@ class ApprovalSignature
                 }
             }
         } catch (JsonException) {
-            return false;
         }
 
         return false;

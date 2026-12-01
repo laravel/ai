@@ -2,7 +2,6 @@
 
 namespace Tests;
 
-use Illuminate\Encryption\EncryptionServiceProvider;
 use Laravel\Ai\AiServiceProvider;
 use Laravel\Ai\Files\UntrustedUrl;
 use Orchestra\Testbench\TestCase as OrchestraTestCase;
@@ -12,7 +11,6 @@ abstract class TestCase extends OrchestraTestCase
     protected function getPackageProviders($app): array
     {
         return [
-            EncryptionServiceProvider::class,
             AiServiceProvider::class,
         ];
     }

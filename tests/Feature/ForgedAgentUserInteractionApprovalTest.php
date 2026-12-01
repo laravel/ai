@@ -27,6 +27,8 @@ function resumeInterrupt(string $interruptId, array $arguments = []): void
 }
 
 beforeEach(function (): void {
+    config(['ai.approvals.sign' => true]);
+
     ApprovableNumberGenerator::$invocations = 0;
 
     Http::fake([
@@ -56,8 +58,16 @@ test('a client cannot change the arguments of an interrupt the server issued', f
     expect(ApprovableNumberGenerator::$invocations)->toBe(0);
 });
 
+test('a client cannot reuse a signature on a different tool call', function (): void {
+    $id = 'toolu_1.'.ApprovalSignature::sign('toolu_other', 'ApprovableNumberGenerator', []);
+
+    expect(fn () => resumeInterrupt($id))->toThrow(ApprovalMismatchException::class);
+
+    expect(ApprovableNumberGenerator::$invocations)->toBe(0);
+});
+
 test('an interrupt the server issued still resumes', function (): void {
-    resumeInterrupt('toolu_1.'.ApprovalSignature::sign('toolu_1', 'ApprovableNumberGenerator', []));
+    resumeInterrupt(AgentUserInteraction::interrupt('toolu_1', tool: 'ApprovableNumberGenerator')['id']);
 
     expect(ApprovableNumberGenerator::$invocations)->toBe(1);
 });

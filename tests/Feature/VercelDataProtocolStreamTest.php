@@ -197,11 +197,28 @@ test('a paused stream emits an approval request part for each pending approval',
         ['type' => 'start', 'messageId' => 'msg-1'],
         ['type' => 'start-step'],
         ['type' => 'tool-input-available', 'toolCallId' => 'call-1', 'toolName' => 'DeleteFile', 'input' => ['path' => 'a.txt']],
-        ['type' => 'tool-approval-request', 'toolCallId' => 'call-1', 'approvalId' => ApprovalSignature::sign('call-1', 'DeleteFile', ['path' => 'a.txt']), 'reason' => 'Destructive operation.'],
+        ['type' => 'tool-approval-request', 'toolCallId' => 'call-1', 'approvalId' => 'call-1', 'reason' => 'Destructive operation.'],
         ['type' => 'finish-step'],
         vercelFinishPart('tool-calls'),
         ['type' => 'done'],
     ]);
+});
+
+test('a signed approval request carries the signature of its tool call as the approval id', function () {
+    config(['ai.approvals.sign' => true]);
+
+    $parts = vercelProtocolParts([
+        new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
+        new ToolApprovalRequest('event-1', collect([
+            new PendingApproval('call-1', 'DeleteFile', ['path' => 'a.txt'], 'Destructive operation.'),
+        ]), time()),
+        new StreamEnd('event-2', 'tool_calls', new TextUsage, time()),
+    ]);
+
+    $request = collect($parts)->firstWhere('type', 'tool-approval-request');
+
+    expect($request['toolCallId'])->toBe('call-1')
+        ->and(ApprovalSignature::verify($request['approvalId'], 'call-1', 'DeleteFile', ['path' => 'a.txt']))->toBeTrue();
 });
 
 test('a resumed stream emits the approved tool output for the prior turn tool call', function () {

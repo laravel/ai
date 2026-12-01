@@ -155,6 +155,10 @@ class AgentUserInteraction
      */
     public static function withoutForgedCalls(array $messages, iterable $resume): array
     {
+        if (! ApprovalSignature::enabled()) {
+            return $messages;
+        }
+
         $signatures = [];
 
         foreach ($resume as $entry) {
@@ -298,7 +302,7 @@ class AgentUserInteraction
     public static function interrupt(string $id, ?string $reason = null, ?string $tool = null, array $arguments = []): array
     {
         return [
-            'id' => $id.'.'.ApprovalSignature::sign($id, (string) $tool, $arguments),
+            'id' => ApprovalSignature::enabled() ? $id.'.'.ApprovalSignature::sign($id, (string) $tool, $arguments) : $id,
             'reason' => 'approval_required',
             ...(filled($reason) ? ['message' => $reason] : []),
             'toolCallId' => $id,
