@@ -91,6 +91,7 @@ dataset('agent-providers', [
     'mistral' => ['mistral', 'MISTRAL_API_KEY', 'mistral-small-latest'],
     'ollama' => ['ollama', 'OLLAMA_API_KEY', 'gpt-oss:20b'],
     'openai' => ['openai', 'OPENAI_API_KEY', 'gpt-6-luna'],
+    'open-responses' => ['open-responses', 'OPEN_RESPONSES_API_KEY', 'moonshotai/kimi-k3'],
     'openrouter' => ['openrouter', 'OPENROUTER_API_KEY', 'anthropic/claude-haiku-4.5'],
     'xai' => ['xai', 'XAI_API_KEY', 'grok-4.20-non-reasoning'],
 ]);
@@ -104,12 +105,14 @@ dataset('tool-search-providers', [
 dataset('agent-document-providers', [
     'anthropic' => ['anthropic', 'ANTHROPIC_API_KEY', 'claude-haiku-4-5-20251001'],
     'openai' => ['openai', 'OPENAI_API_KEY', 'gpt-6-luna'],
+    'open-responses' => ['open-responses', 'OPEN_RESPONSES_API_KEY', 'moonshotai/kimi-k3'],
     'gemini' => ['gemini', 'GEMINI_API_KEY', 'gemini-3.1-flash-lite'],
     'mistral' => ['mistral', 'MISTRAL_API_KEY', 'mistral-small-latest'],
 ]);
 
 dataset('agent-image-providers', [
     'openai' => ['openai', 'OPENAI_API_KEY', 'gpt-6-luna'],
+    'open-responses' => ['open-responses', 'OPEN_RESPONSES_API_KEY', 'qwen/qwen3-vl-235b-a22b'],
     'gemini' => ['gemini', 'GEMINI_API_KEY', 'gemini-3.1-flash-lite'],
     'xai' => ['xai', 'XAI_API_KEY', 'grok-4.20-non-reasoning'],
     'cohere' => ['cohere', 'COHERE_API_KEY', 'command-a-vision-07-2025'],
@@ -140,5 +143,6 @@ dataset('reasoning-providers', [
     'groq' => ['groq', 'GROQ_API_KEY', 'openai/gpt-oss-20b', []],
     'mistral' => ['mistral', 'MISTRAL_API_KEY', 'magistral-medium-latest', []],
     'ollama' => ['ollama', 'OLLAMA_API_KEY', 'gpt-oss:20b', ['think' => true]],
+    'open-responses' => ['open-responses', 'OPEN_RESPONSES_API_KEY', 'moonshotai/kimi-k3', []],
     'openrouter' => ['openrouter', 'OPENROUTER_API_KEY', 'anthropic/claude-haiku-4.5', ['reasoning' => ['max_tokens' => 2000]]],
 ]);
