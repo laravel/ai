@@ -224,3 +224,13 @@ test('queued transcription timeout is recorded', function (): void {
 
     Transcription::assertQueued(fn (QueuedTranscriptionPrompt $prompt): bool => $prompt->timeout === 90);
 });
+
+test('transcriptions can be generated and queued from a url', function (): void {
+    Transcription::fake();
+
+    Transcription::fromUrl('https://example.com/audio.mp3')->generate();
+    Transcription::fromUrl('https://example.com/audio.mp3')->queue();
+
+    Transcription::assertGenerated(fn (TranscriptionPrompt $prompt): bool => $prompt->audio->url === 'https://example.com/audio.mp3');
+    Transcription::assertQueued(fn (QueuedTranscriptionPrompt $prompt): bool => $prompt->audio->url === 'https://example.com/audio.mp3');
+});
