@@ -3,8 +3,10 @@
 namespace Laravel\Ai\Gateway\Concerns;
 
 use Closure;
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
 use Laravel\Ai\Exceptions\InsufficientCreditsException;
 use Laravel\Ai\Exceptions\InvalidApiKeyException;
 use Laravel\Ai\Exceptions\ProviderConnectionException;
@@ -36,6 +38,8 @@ trait HandlesFailoverErrors
                 $providerName, $connectionException->getCode(), $connectionException
             );
         } catch (RequestException $requestException) {
+            $requestException = $this->withBufferedBody($requestException);
+
             if ($requestException->response !== null) {
                 $status = $requestException->response->status();
 
@@ -80,6 +84,23 @@ trait HandlesFailoverErrors
 
             throw $requestException;
         }
+    }
+
+    /**
+     * Read a streamed error body into memory so the exception can report what the provider said.
+     */
+    protected function withBufferedBody(RequestException $exception): RequestException
+    {
+        $psrResponse = $exception->response?->toPsrResponse();
+
+        if ($psrResponse === null || $psrResponse->getBody()->isSeekable()) {
+            return $exception;
+        }
+
+        return new RequestException(
+            new Response($psrResponse->withBody(Utils::streamFor($psrResponse->getBody()->getContents()))),
+            $exception->truncateExceptionsAt,
+        );
     }
 
     /**

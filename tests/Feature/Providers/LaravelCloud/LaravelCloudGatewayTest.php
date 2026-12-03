@@ -1,6 +1,11 @@
 <?php
 
+use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Psr7\NoSeekStream;
+use GuzzleHttp\Psr7\Response as Psr7Response;
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use Laravel\Ai\AiManager;
@@ -223,28 +228,19 @@ test('provider file IDs are rejected on both routes', function (string $model, o
     'responses document' => fn () => ['openai/gpt-5-4', Document::fromId('file_1')],
 ]);
 
-test('remote documents are inlined as file data on the Open Responses route', function (): void {
-    Http::fake([
-        'files.example.com/*' => Http::response('%PDF-1.4 report', 200, ['Content-Type' => 'application/pdf']),
-        '*/v1/openai/v1/responses' => Http::response(laravelResponsesResponse()),
-    ]);
+test('remote file URLs are rejected on both routes', function (string $model, object $attachment): void {
+    Http::fake();
 
-    agent()->prompt('Summarize', [Document::fromUrl('https://files.example.com/report.pdf')], provider: 'laravel-cloud', model: 'openai/gpt-5-4');
+    expect(fn (): AgentResponse => agent()->prompt('Read this', [$attachment], provider: 'laravel-cloud', model: $model))
+        ->toThrow(InvalidArgumentException::class, 'does not support remote file URLs');
 
-    Http::assertSent(function (Request $request): bool {
-        if (! str_ends_with($request->url(), '/responses')) {
-            return false;
-        }
-
-        $part = laravelBody($request)['input'][0]['content'][1];
-
-        return $part === [
-            'type' => 'input_file',
-            'file_data' => 'data:application/pdf;base64,'.base64_encode('%PDF-1.4 report'),
-            'filename' => 'report.pdf',
-        ];
-    });
-});
+    Http::assertNothingSent();
+})->with([
+    'anthropic image' => fn () => ['anthropic/claude-sonnet-5', Image::fromUrl('https://files.example.com/logo.png')],
+    'anthropic document' => fn () => ['anthropic/claude-sonnet-5', Document::fromUrl('https://files.example.com/report.pdf')],
+    'responses image' => fn () => ['openai/gpt-5-4', Image::fromUrl('https://files.example.com/logo.png')],
+    'responses document' => fn () => ['openai/gpt-5-4', Document::fromUrl('https://files.example.com/report.pdf')],
+]);
 
 test('a Claude turn paused for approval is replayed generically when resumed on the Open Responses route', function (): void {
     config(['ai.conversations.generate_title' => false]);
@@ -409,3 +405,19 @@ test('the Open Responses route uses the same error handling', function (): void 
 
     Http::assertSentCount(1);
 });
+
+test('streamed error responses keep the gateway message', function (string $model, int $status, array $body): void {
+    Http::fake(fn () => Create::promiseFor(new Psr7Response($status, ['Content-Type' => 'application/json'], new NoSeekStream(Utils::streamFor(json_encode($body))))));
+
+    try {
+        iterator_to_array(agent()->stream('Hello', provider: 'laravel-cloud', model: $model), false);
+
+        $this->fail('The rejected request did not throw.');
+    } catch (RequestException $e) {
+        expect($e->getMessage())->toStartWith("HTTP request returned status code {$status}:\n{")
+            ->and($e->response->json())->toBe($body);
+    }
+})->with([
+    'anthropic route' => ['claude-nonexistent-9', 404, ['type' => 'error', 'error' => ['type' => 'not_found_error', 'code' => 'unknown_model', 'message' => 'Unknown model "claude-nonexistent-9".']]],
+    'responses route' => ['mistral/magistral-small-2509', 400, ['error' => ['message' => 'mistral/magistral-small-2509 does not support tools.', 'type' => 'invalid_request_error', 'code' => 'invalid_request']]],
+]);

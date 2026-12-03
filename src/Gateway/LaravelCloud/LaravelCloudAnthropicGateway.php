@@ -11,6 +11,8 @@ use Laravel\Ai\Contracts\Providers\TextProvider;
 use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Files\ProviderDocument;
 use Laravel\Ai\Files\ProviderImage;
+use Laravel\Ai\Files\RemoteDocument;
+use Laravel\Ai\Files\RemoteImage;
 use Laravel\Ai\Gateway\Anthropic\AnthropicGateway;
 use Laravel\Ai\Gateway\StepContext;
 use Laravel\Ai\Gateway\StepResponse;
@@ -135,13 +137,17 @@ class LaravelCloudAnthropicGateway extends AnthropicGateway
     }
 
     /**
-     * Map the given attachments, rejecting files stored with another provider.
+     * Map the given attachments, rejecting provider files and remote URLs.
      */
     protected function mapAttachments(Collection $attachments): array
     {
         $attachments->each(function ($attachment): void {
             if ($attachment instanceof ProviderImage || $attachment instanceof ProviderDocument) {
                 throw new InvalidArgumentException('The Laravel Cloud AI gateway does not support provider file IDs. Attach the file contents instead.');
+            }
+
+            if ($attachment instanceof RemoteImage || $attachment instanceof RemoteDocument) {
+                throw new InvalidArgumentException('The Laravel Cloud AI gateway does not support remote file URLs. Attach the file contents instead.');
             }
         });
 
