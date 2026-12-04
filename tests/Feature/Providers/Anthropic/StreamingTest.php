@@ -1058,3 +1058,24 @@ test('streaming without a stop reason throws', function (): void {
 
     $this->collectStreamEvents();
 })->throws(StreamErrorException::class, 'The provider ended the stream without completing the step.');
+
+test('a later message delta without a stop reason keeps the stop reason', function (): void {
+    Http::fake([
+        'api.anthropic.com/*' => Http::response(
+            body: $this->ssePayload([
+                $this->messageStart(),
+                $this->contentBlockStart(0, ['type' => 'text', 'text' => '']),
+                $this->contentBlockDelta(0, ['type' => 'text_delta', 'text' => 'Hello']),
+                $this->contentBlockStop(0),
+                $this->messageDelta('end_turn', 5),
+                ['type' => 'message_delta', 'delta' => [], 'usage' => ['output_tokens' => 7]],
+            ]),
+            status: 200,
+            headers: ['Content-Type' => 'text/event-stream'],
+        ),
+    ]);
+
+    $events = $this->collectStreamEvents();
+
+    expect(end($events))->toBeInstanceOf(StreamEnd::class)->reason->toBe(FinishReason::Stop->value);
+});

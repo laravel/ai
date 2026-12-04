@@ -381,3 +381,18 @@ test('streaming emits provider tool events for code interpreter code deltas', fu
     expect(array_map(fn (ProviderToolEvent $e): string => $e->status, $providerEvents))->toBe(['code_delta', 'code_done'])
         ->and($providerEvents[0])->type->toBe('code_interpreter_call')->itemId->toBe('ci_1');
 });
+
+test('streaming without a completed response throws', function (): void {
+    Http::fake([
+        '*' => Http::response(
+            body: $this->ssePayload([
+                ['type' => 'response.created', 'response' => ['id' => 'resp_123', 'model' => 'grok-4-1-fast-reasoning']],
+                ['type' => 'response.output_text.delta', 'delta' => 'Partial'],
+            ]),
+            status: 200,
+            headers: ['Content-Type' => 'text/event-stream'],
+        ),
+    ]);
+
+    $this->collectStreamEvents();
+})->throws(StreamErrorException::class, 'The provider ended the stream without completing the step.');

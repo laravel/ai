@@ -164,7 +164,6 @@ trait HandlesTextStreaming
             }
         }
 
-        // A stream cut off before its finish reason never completed the step...
         if ($finishReason === null) {
             return null;
         }

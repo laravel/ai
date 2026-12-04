@@ -376,7 +376,7 @@ trait HandlesTextStreaming
             }
 
             if ($type === 'message_delta') {
-                $stopReason = $data['delta']['stop_reason'] ?? '';
+                $stopReason = $data['delta']['stop_reason'] ?? $stopReason;
                 $container = $data['delta']['container']['id'] ?? $container;
 
                 // Usage on message_delta is cumulative for the whole message...
@@ -384,7 +384,6 @@ trait HandlesTextStreaming
             }
         }
 
-        // A stream cut off before its finish reason never completed the step...
         if ($stopReason === '') {
             return null;
         }
