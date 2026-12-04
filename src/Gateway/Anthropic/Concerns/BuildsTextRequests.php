@@ -4,6 +4,7 @@ namespace Laravel\Ai\Gateway\Anthropic\Concerns;
 
 use Illuminate\Support\Arr;
 use InvalidArgumentException;
+use Laravel\Ai\Attributes\CacheConversation;
 use Laravel\Ai\Attributes\CacheInstructions;
 use Laravel\Ai\Attributes\CacheToolDefinitions;
 use Laravel\Ai\Gateway\Anthropic\AnthropicSchemaSanitizer;
@@ -127,6 +128,10 @@ trait BuildsTextRequests
      */
     protected function applyPromptCacheBreakpoints(array $body, ?TextGenerationOptions $options): array
     {
+        if ($options?->cacheConversation instanceof CacheConversation) {
+            $body['cache_control'] ??= $this->cacheControl($options->cacheConversation->ttl);
+        }
+
         $this->ensureValidPromptCacheOrder($body, $options);
 
         if (isset($body['system']) && $options?->cacheInstructions instanceof CacheInstructions) {

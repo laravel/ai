@@ -744,7 +744,8 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
             $parameters['toolConfig']['tools'][] = $this->cachePoint($options->cacheToolDefinitions->ttl);
         }
 
-        if ($options?->cacheConversation instanceof CacheConversation) {
+        if ($options?->cacheConversation instanceof CacheConversation
+            && ! isset($parameters['additionalModelRequestFields']['cache_control'])) {
             $parameters['messages'] = $this->withConversationCachePoint($parameters['messages'], $options->cacheConversation->ttl);
         }
 
@@ -771,9 +772,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
     }
 
     /**
-     * Add a cache point after the last message, so the next step and the next turn read the history from cache.
-     *
-     * Skipped when a message already carries a cache point, such as one added through provider options.
+     * Add a cache point after the last message so the next step reads the history from cache.
      *
      * @param  array<int, array<string, mixed>>  $messages
      * @return array<int, array<string, mixed>>
@@ -782,16 +781,8 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
     {
         $last = array_key_last($messages);
 
-        if ($last === null || ! is_array($messages[$last]['content'] ?? null) || $messages[$last]['content'] === []) {
+        if ($last === null || blank($messages[$last]['content'] ?? null)) {
             return $messages;
-        }
-
-        foreach ($messages as $message) {
-            foreach ($message['content'] ?? [] as $block) {
-                if (is_array($block) && isset($block['cachePoint'])) {
-                    return $messages;
-                }
-            }
         }
 
         $messages[$last]['content'][] = $this->cachePoint($ttl);

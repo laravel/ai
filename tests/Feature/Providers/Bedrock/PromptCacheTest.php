@@ -3,6 +3,7 @@
 use Laravel\Ai\Attributes\CacheConversation;
 use Laravel\Ai\Attributes\CacheInstructions;
 use Laravel\Ai\Attributes\CacheToolDefinitions;
+use Laravel\Ai\Gateway\TextGenerationLoop;
 use Laravel\Ai\Gateway\TextGenerationOptions;
 use Laravel\Ai\Messages\AssistantMessage;
 use Laravel\Ai\Messages\UserMessage;
@@ -116,4 +117,50 @@ test('an agent without the conversation attribute adds no message cache point', 
     );
 
     expect(end($parameters['messages'])['content'])->toBe([['text' => 'Hi']]);
+});
+
+test('the conversation cache point moves to the last message on every step', function (): void {
+    $requests = [];
+
+    $client = $this->fakeBedrockConverseSequence([
+        [
+            'output' => ['message' => ['content' => [['toolUse' => ['toolUseId' => 't1', 'name' => 'FixedNumberGenerator', 'input' => []]]]]],
+            'usage' => ['inputTokens' => 7, 'outputTokens' => 3],
+            'stopReason' => 'tool_use',
+        ],
+        [
+            'output' => ['message' => ['content' => [['text' => 'Done']]]],
+            'usage' => ['inputTokens' => 7, 'outputTokens' => 5],
+            'stopReason' => 'end_turn',
+        ],
+    ], $requests);
+
+    (new TextGenerationLoop($this->gatewayWithClient($client)))->generate(
+        $this->bedrockProvider(),
+        'anthropic.claude-opus-4-7-v1:0',
+        null,
+        messages: [new UserMessage('Generate a number')],
+        tools: [new FixedNumberGenerator],
+        options: TextGenerationOptions::forAgent(new #[CacheConversation] class extends PromptCacheAgent {}),
+    );
+
+    $cachedMessages = fn (array $request): array => array_keys(array_filter(
+        $request['messages'],
+        fn (array $message): bool => collect($message['content'])->contains(fn (array $block): bool => isset($block['cachePoint'])),
+    ));
+
+    expect($requests)->toHaveCount(2)
+        ->and($cachedMessages($requests[0]))->toBe([0])
+        ->and($cachedMessages($requests[1]))->toBe([2])
+        ->and(end($requests[1]['messages'])['content'][0])->toHaveKey('toolResult');
+});
+
+test('automatic caching through provider options replaces the conversation cache point', function (): void {
+    $parameters = $this->capturedConverseParameters(
+        TextGenerationOptions::forAgent(new #[CacheConversation] class(options: ['additionalModelRequestFields' => ['cache_control' => ['type' => 'ephemeral']]]) extends PromptCacheAgent {}),
+        messages: [new UserMessage('Hi')],
+    );
+
+    expect(end($parameters['messages'])['content'])->toBe([['text' => 'Hi']])
+        ->and($parameters['additionalModelRequestFields']['cache_control'])->toBe(['type' => 'ephemeral']);
 });
