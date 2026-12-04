@@ -45,6 +45,8 @@ trait ParsesTextResponses
         $text = $message['content'] ?? '';
         $rawToolCalls = $message['tool_calls'] ?? [];
 
+        $thinking = (string) ($message['thinking'] ?? '');
+
         $mappedToolCalls = array_map($this->mapToolCall(...), $rawToolCalls);
 
         return new StepResponse(
@@ -54,8 +56,8 @@ trait ParsesTextResponses
             usage: $this->extractUsage($data),
             meta: new Meta($provider->name(), $model),
             structured: $structured ? $this->decodeStructuredOutput($text) : null,
-            reasoning: (string) ($message['thinking'] ?? ''),
-            replayBlocks: $this->thinkingReplayBlocks((string) ($message['thinking'] ?? '')),
+            reasoning: $thinking,
+            replayBlocks: $this->thinkingReplayBlocks($thinking),
         );
     }
 

@@ -72,7 +72,26 @@ test('prompt sends a tool step\'s thinking back with its tool call', function ()
     $followUp = json_decode((string) Http::recorded()[1][0]->body(), true);
     $assistant = collect($followUp['messages'])->firstWhere('role', 'assistant');
 
-    expect($assistant['thinking'] ?? null)->toBe('I should generate a number first.');
+    expect($assistant)->toBe([
+        'role' => 'assistant',
+        'content' => '',
+        'tool_calls' => [['function' => ['name' => 'FixedNumberGenerator', 'arguments' => []]]],
+        'thinking' => 'I should generate a number first.',
+    ]);
+});
+
+test('prompt sends no thinking back for a tool step that did not think', function (): void {
+    Http::fake(['*' => Http::sequence([
+        $this->fakeToolCallResponse(),
+        $this->fakeTextResponse('The number is 72019'),
+    ])]);
+
+    (new ToolUsingAgent(fixed: true))->prompt('Generate a number', provider: 'ollama');
+
+    $followUp = json_decode((string) Http::recorded()[1][0]->body(), true);
+    $assistant = collect($followUp['messages'])->firstWhere('role', 'assistant');
+
+    expect($assistant)->not->toHaveKey('thinking');
 });
 
 test('stream sends a tool step\'s thinking back with its tool call', function (): void {
