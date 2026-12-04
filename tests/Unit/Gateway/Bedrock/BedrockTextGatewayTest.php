@@ -279,8 +279,31 @@ test('repeated document names are numbered across messages', function (): void {
 
     $names = fn (array $message): array => array_values(array_filter(array_map(fn (array $block) => $block['document']['name'] ?? null, $message['content'])));
 
-    expect($names($formatted[0]))->toBe(['KYC', 'KYC (3)', 'document'])
-        ->and($names($formatted[2]))->toBe(['kyc (4)', 'document (2)', 'KYC (2)']);
+    expect($names($formatted[0]))->toBe(['KYC', 'KYC (2)', 'document'])
+        ->and($names($formatted[2]))->toBe(['kyc (3)', 'document (2)', 'KYC (2) (2)']);
+});
+
+test('document names in earlier messages do not change when a message is added', function (): void {
+    $pdf = fn (string $name) => (new Base64Document(base64_encode('pdf-bytes'), 'application/pdf'))->as($name);
+
+    $history = [
+        new UserMessage('first', [$pdf('report.pdf'), $pdf('report.pdf')]),
+        new AssistantMessage('Read both.'),
+    ];
+
+    $before = textGateway()->callFormatMessages($history);
+    $after = textGateway()->callFormatMessages([...$history, new UserMessage('second', [$pdf('report (2).pdf')])]);
+
+    expect(array_slice($after, 0, 2))->toBe($before);
+});
+
+test('numbered document names stay within 200 characters', function (): void {
+    $pdf = fn () => (new Base64Document(base64_encode('pdf-bytes'), 'application/pdf'))->as(str_repeat('a', 250).'.pdf');
+
+    $formatted = textGateway()->callFormatMessages([new UserMessage('here', [$pdf(), $pdf()])]);
+
+    expect(array_column(array_column(array_slice($formatted[0]['content'], 1), 'document'), 'name'))
+        ->toBe([str_repeat('a', 200), str_repeat('a', 196).' (2)']);
 });
 
 test('unique document names are left alone', function (): void {

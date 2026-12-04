@@ -116,10 +116,7 @@ trait MapsAttachments
     }
 
     /**
-     * Build a unique, Bedrock-compliant document name.
-     *
-     * Bedrock requires document names to be unique within a message and limits
-     * them to alphanumerics, whitespace, hyphens, parentheses, and square brackets.
+     * Build a document name from Bedrock's allowed characters, at most 200 long.
      */
     protected function getDocumentName(Document $document): string
     {
@@ -127,32 +124,18 @@ trait MapsAttachments
         $name = pathinfo($name, PATHINFO_FILENAME) ?: $name;
         $name = preg_replace('/[^A-Za-z0-9\-\(\)\[\] ]+/', '-', $name);
 
-        return trim((string) preg_replace('/\s+/', ' ', (string) $name)) ?: 'document';
+        return rtrim(substr(trim((string) preg_replace('/\s+/', ' ', (string) $name)), 0, 200)) ?: 'document';
     }
 
     /**
-     * Number every repeat of a document name across the formatted messages ("report", "report (2)", "report (3)").
-     *
-     * Bedrock rejects the whole request when two documents share a name, which happens as soon as two files have
-     * the same filename or no name at all. Numbering follows message order, so each document keeps its name on
-     * every later step and the cached prefix stays unchanged.
+     * Number every repeat of a document name in message order ("report", "report (2)"), as Bedrock rejects duplicates.
      *
      * @param  array<int, array<string, mixed>>  $messages
      * @return array<int, array<string, mixed>>
      */
     protected function ensureUniqueDocumentNames(array $messages): array
     {
-        $taken = [];
-
-        foreach ($messages as $message) {
-            foreach ($message['content'] ?? [] as $block) {
-                if (isset($block['document']['name'])) {
-                    $taken[strtolower($block['document']['name'])] = true;
-                }
-            }
-        }
-
-        $seen = [];
+        $used = [];
 
         foreach ($messages as $m => $message) {
             foreach ($message['content'] ?? [] as $b => $block) {
@@ -160,21 +143,14 @@ trait MapsAttachments
                     continue;
                 }
 
-                $name = $block['document']['name'];
-                $key = strtolower($name);
+                $base = $name = $block['document']['name'];
 
-                if (! isset($seen[$key])) {
-                    $seen[$key] = 1;
-
-                    continue;
+                for ($suffix = 2; isset($used[strtolower($name)]); $suffix++) {
+                    $name = rtrim(substr($base, 0, 200 - strlen(" ({$suffix})")))." ({$suffix})";
                 }
 
-                do {
-                    $candidate = $name.' ('.++$seen[$key].')';
-                } while (isset($taken[strtolower($candidate)]));
-
-                $taken[strtolower($candidate)] = true;
-                $messages[$m]['content'][$b]['document']['name'] = $candidate;
+                $used[strtolower($name)] = true;
+                $messages[$m]['content'][$b]['document']['name'] = $name;
             }
         }
 
