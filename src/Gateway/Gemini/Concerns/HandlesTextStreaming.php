@@ -187,6 +187,10 @@ trait HandlesTextStreaming
             }
         }
 
+        if ($final === []) {
+            return null;
+        }
+
         if ($inReasoning) {
             yield (new ReasoningEnd(
                 $this->generateEventId(),

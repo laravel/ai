@@ -292,15 +292,17 @@ test('an approved streamed resume dispatches the tool approval resolved event', 
                 'stop_reason' => 'tool_use',
                 'usage' => ['input_tokens' => 10, 'output_tokens' => 5],
             ]),
-            Http::response([
-                'id' => 'msg_2',
-                'type' => 'message',
-                'role' => 'assistant',
-                'model' => 'claude-sonnet-4-6',
-                'content' => [['type' => 'text', 'text' => 'The number is 72019.']],
-                'stop_reason' => 'end_turn',
-                'usage' => ['input_tokens' => 10, 'output_tokens' => 5],
-            ]),
+            Http::response(
+                implode("\n\n", array_map(fn (array $event) => 'data: '.json_encode($event), [
+                    ['type' => 'message_start', 'message' => ['id' => 'msg_2', 'model' => 'claude-sonnet-4-6', 'role' => 'assistant', 'content' => [], 'usage' => ['input_tokens' => 10, 'output_tokens' => 0]]],
+                    ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'text', 'text' => '']],
+                    ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'text_delta', 'text' => 'The number is 72019.']],
+                    ['type' => 'content_block_stop', 'index' => 0],
+                    ['type' => 'message_delta', 'delta' => ['stop_reason' => 'end_turn'], 'usage' => ['output_tokens' => 5]],
+                ]))."\n\n",
+                200,
+                ['Content-Type' => 'text/event-stream'],
+            ),
         ]),
     ]);
 

@@ -93,7 +93,7 @@ class FakeRerankingGateway implements RerankingGateway
             );
         }
 
-        return $response;
+        throw new RuntimeException('Fake reranking responses must be a RerankingResponse or an array of RankedDocument instances.');
     }
 
     /**

@@ -1,6 +1,32 @@
 # Release Notes
 
-## [Unreleased](https://github.com/laravel/ai/compare/v1.4.2...1.x)
+## [Unreleased](https://github.com/laravel/ai/compare/v1.4.3...1.x)
+
+## [v1.4.3](https://github.com/laravel/ai/compare/v1.4.2...v1.4.3) - 2026-11-27
+
+### What's Changed
+
+* Update provider text models to the latest releases by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1261
+* Throw failover exceptions for OpenRouter errors in a 200 response by [@lazerg](https://github.com/lazerg) in https://github.com/laravel/ai/pull/1263
+* [1.x] Show the conversation ownership check in the Boost skill by [@npelto](https://github.com/npelto) in https://github.com/laravel/ai/pull/1266
+* [1.x] Support image masks for OpenAI image edits by [@dwivedianuj9118](https://github.com/dwivedianuj9118) in https://github.com/laravel/ai/pull/1260
+* [1.x] Honor the CacheInstructions attribute on OpenRouter by [@cyppe](https://github.com/cyppe) in https://github.com/laravel/ai/pull/1256
+* [1.x] Include invocation_id in ProviderToolEvent payload by [@imsvidskiy](https://github.com/imsvidskiy) in https://github.com/laravel/ai/pull/1252
+* [1.x] Keep the usage a provider reported before a stream failed by [@pawell67](https://github.com/pawell67) in https://github.com/laravel/ai/pull/1248
+* [1.x] List the documents in a vector store by [@heyzainali](https://github.com/heyzainali) in https://github.com/laravel/ai/pull/1264
+* [1.x] Fix large PDF attachments rejected by OpenRouter by [@cyppe](https://github.com/cyppe) in https://github.com/laravel/ai/pull/1267
+* [1.x] Send resumed tool results in the order the calls were made by [@pawell67](https://github.com/pawell67) in https://github.com/laravel/ai/pull/1247
+* [1.x] Let similarity search subclasses override the search by [@medilies](https://github.com/medilies) in https://github.com/laravel/ai/pull/1237
+
+### New Contributors
+
+* [@npelto](https://github.com/npelto) made their first contribution in https://github.com/laravel/ai/pull/1266
+* [@cyppe](https://github.com/cyppe) made their first contribution in https://github.com/laravel/ai/pull/1256
+* [@imsvidskiy](https://github.com/imsvidskiy) made their first contribution in https://github.com/laravel/ai/pull/1252
+* [@pawell67](https://github.com/pawell67) made their first contribution in https://github.com/laravel/ai/pull/1248
+* [@heyzainali](https://github.com/heyzainali) made their first contribution in https://github.com/laravel/ai/pull/1264
+
+**Full Changelog**: https://github.com/laravel/ai/compare/v1.4.2...v1.4.3
 
 ## [v1.4.2](https://github.com/laravel/ai/compare/v1.4.1...v1.4.2) - 2026-11-23
 

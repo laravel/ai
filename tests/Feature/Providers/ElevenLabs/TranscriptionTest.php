@@ -3,6 +3,7 @@
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
+use Laravel\Ai\Files\Audio;
 use Laravel\Ai\Transcription;
 
 beforeEach(function (): void {
@@ -24,6 +25,31 @@ test('transcription request posts to speech-to-text with model, language code, a
         && collect($request->data())->contains(fn ($part): bool => $part['name'] === 'model_id' && $part['contents'] === 'scribe_v2')
         && collect($request->data())->contains(fn ($part): bool => $part['name'] === 'language_code' && $part['contents'] === 'en')
         && collect($request->data())->contains(fn ($part): bool => $part['name'] === 'diarize' && $part['contents'] === 'false'));
+});
+
+test('transcription sends a remote audio url as source_url instead of downloading the file', function (): void {
+    Http::fake(['*' => fakeElevenTranscriptionResponse()]);
+
+    Transcription::of(Audio::fromUrl('https://example.com/audio.mp3'))
+        ->generate(provider: 'eleven', model: 'scribe_v2');
+
+    Http::assertSentCount(1);
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.elevenlabs.io/v1/speech-to-text'
+        && $request->isMultipart()
+        && collect($request->data())->contains(fn ($part): bool => $part['name'] === 'source_url' && $part['contents'] === 'https://example.com/audio.mp3')
+        && collect($request->data())->contains(fn ($part): bool => $part['name'] === 'model_id' && $part['contents'] === 'scribe_v2')
+        && ! collect($request->data())->contains(fn ($part): bool => $part['name'] === 'file'));
+});
+
+test('transcription uploads local audio as a file without a source_url', function (): void {
+    Http::fake(['*' => fakeElevenTranscriptionResponse()]);
+
+    Transcription::fromPath(__DIR__.'/../../../Fixtures/audio.mp3')
+        ->generate(provider: 'eleven', model: 'scribe_v2');
+
+    Http::assertSent(fn (Request $request): bool => $request->isMultipart()
+        && collect($request->data())->contains(fn ($part): bool => $part['name'] === 'file')
+        && ! collect($request->data())->contains(fn ($part): bool => $part['name'] === 'source_url'));
 });
 
 test('transcription request sends diarize=true when enabled', function (): void {
