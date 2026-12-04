@@ -4,11 +4,11 @@ namespace Laravel\Ai\Gateway\LaravelCloud;
 
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
-use Laravel\Ai\Contracts\HasProviderOptions;
 use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Files\ProviderDocument;
 use Laravel\Ai\Files\ProviderImage;
 use Laravel\Ai\Files\RemoteDocument;
+use Laravel\Ai\Files\RemoteImage;
 use Laravel\Ai\Gateway\OpenResponses\OpenResponsesGateway;
 use Laravel\Ai\Gateway\TextGenerationOptions;
 use Laravel\Ai\Messages\AssistantMessage;
@@ -54,32 +54,21 @@ class LaravelCloudOpenResponsesGateway extends OpenResponsesGateway
     }
 
     /**
-     * Map the given attachments, rejecting provider files and inlining remote documents.
+     * Map the given attachments, rejecting provider files and remote URLs.
      */
     protected function mapAttachments(Collection $attachments, Provider $provider): array
     {
-        $providerKey = Lab::tryFrom($provider->driver()) ?? $provider->driver();
-
-        return $attachments->flatMap(function ($attachment) use ($provider, $providerKey): array {
+        $attachments->each(function ($attachment): void {
             if ($attachment instanceof ProviderImage || $attachment instanceof ProviderDocument) {
                 throw new InvalidArgumentException('The Laravel Cloud AI gateway does not support provider file IDs. Attach the file contents instead.');
             }
 
-            if (! $attachment instanceof RemoteDocument) {
-                return parent::mapAttachments(new Collection([$attachment]), $provider);
+            if ($attachment instanceof RemoteImage || $attachment instanceof RemoteDocument) {
+                throw new InvalidArgumentException('The Laravel Cloud AI gateway does not support remote file URLs. Attach the file contents instead.');
             }
+        });
 
-            // The gateway only accepts inline file data for non-Claude models, so remote documents are fetched here...
-            $part = [
-                'type' => 'input_file',
-                'file_data' => 'data:'.($attachment->mimeType() ?? 'application/octet-stream').';base64,'.base64_encode($attachment->content()),
-                'filename' => $attachment->name() ?: $this->fallbackFilename($attachment->mimeType()),
-            ];
-
-            return [$attachment instanceof HasProviderOptions
-                ? array_merge($attachment->providerOptions($providerKey), $part)
-                : $part];
-        })->all();
+        return parent::mapAttachments($attachments, $provider);
     }
 
     /**
