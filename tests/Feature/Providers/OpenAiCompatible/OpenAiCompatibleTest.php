@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\HasProviderOptions;
 use Laravel\Ai\Enums\Lab;
+use Laravel\Ai\Exceptions\StreamErrorException;
 use Laravel\Ai\Promptable;
 use Laravel\Ai\Responses\AgentResponse;
 use Laravel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
@@ -501,3 +502,14 @@ function fakeOpenAiCompatibleStream()
 
     return Http::response($body, 200, ['Content-Type' => 'text/event-stream']);
 }
+
+test('streaming without a finish reason throws', function (): void {
+    Http::fake(['*' => Http::response('data: '.json_encode([
+        'id' => 'chatcmpl-123',
+        'object' => 'chat.completion.chunk',
+        'model' => 'local-model',
+        'choices' => [['index' => 0, 'delta' => ['role' => 'assistant', 'content' => 'Partial'], 'finish_reason' => null]],
+    ])."\n\n", 200, ['Content-Type' => 'text/event-stream'])]);
+
+    iterator_to_array(agent()->stream('Hi', provider: 'openai-compatible'));
+})->throws(StreamErrorException::class, 'The provider ended the stream without completing the step.');

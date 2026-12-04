@@ -142,6 +142,10 @@ trait HandlesTextStreaming
             }
         }
 
+        if ($lastData === []) {
+            return null;
+        }
+
         if ($reasoningId !== null) {
             yield (new ReasoningEnd(
                 $this->generateEventId(),

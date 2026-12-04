@@ -10,7 +10,15 @@ use Tests\Fixtures\Agents\PromptCacheStructuredAgent;
 
 beforeEach(function (): void {
     Http::fake([
-        'api.anthropic.com/*' => $this->fakeTextResponse(),
+        'api.anthropic.com/*' => fn ($request) => ($request->data()['stream'] ?? false)
+            ? Http::response($this->ssePayload([
+                $this->messageStart(),
+                $this->contentBlockStart(0, ['type' => 'text', 'text' => '']),
+                $this->contentBlockDelta(0, ['type' => 'text_delta', 'text' => 'Hi']),
+                $this->contentBlockStop(0),
+                $this->messageDelta('end_turn', 5),
+            ]), 200, ['Content-Type' => 'text/event-stream'])
+            : $this->fakeTextResponse(),
     ]);
 });
 
@@ -153,16 +161,6 @@ test('the tools target is a no-op when the request carries no tools', function (
 });
 
 test('the streaming path stamps the same breakpoints', function (): void {
-    Http::fake([
-        'api.anthropic.com/*' => Http::response($this->ssePayload([
-            $this->messageStart(),
-            $this->contentBlockStart(0, ['type' => 'text', 'text' => '']),
-            $this->contentBlockDelta(0, ['type' => 'text_delta', 'text' => 'Hi']),
-            $this->contentBlockStop(0),
-            $this->messageDelta('end_turn', 5),
-        ]), 200, ['Content-Type' => 'text/event-stream']),
-    ]);
-
     $this->collectStreamEvents(new #[CacheInstructions] #[CacheToolDefinitions] class extends PromptCacheAgent {});
 
     Http::assertSent(function ($request): bool {

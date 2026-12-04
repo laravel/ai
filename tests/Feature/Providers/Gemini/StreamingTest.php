@@ -513,3 +513,14 @@ describe('stored interactions', function (): void {
             ->and(array_column($followUp['input'], 'type'))->toBe(['user_input', 'function_call', 'function_result']);
     });
 });
+
+test('streaming without a completed interaction throws', function (): void {
+    Http::fake([
+        'generativelanguage.googleapis.com/*' => geminiStreamResponse([
+            $this->stepStart(0, ['type' => 'model_output']),
+            $this->stepDelta(0, 'text', 'Partial'),
+        ]),
+    ]);
+
+    $this->collectStreamEvents();
+})->throws(StreamErrorException::class, 'The provider ended the stream without completing the step.');

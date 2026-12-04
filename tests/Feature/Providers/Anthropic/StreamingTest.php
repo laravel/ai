@@ -147,15 +147,17 @@ describe('tool calls', function (): void {
                     status: 200,
                     headers: ['Content-Type' => 'text/event-stream'],
                 ),
-                Http::response([
-                    'id' => 'msg_2',
-                    'type' => 'message',
-                    'role' => 'assistant',
-                    'model' => 'claude-sonnet-4-6',
-                    'content' => [['type' => 'text', 'text' => 'The number is 72019']],
-                    'stop_reason' => 'end_turn',
-                    'usage' => ['input_tokens' => 20, 'output_tokens' => 10],
-                ]),
+                Http::response(
+                    body: $this->ssePayload([
+                        $this->messageStart(),
+                        $this->contentBlockStart(0, ['type' => 'text', 'text' => '']),
+                        $this->contentBlockDelta(0, ['type' => 'text_delta', 'text' => 'The number is 72019']),
+                        $this->contentBlockStop(0),
+                        $this->messageDelta('end_turn', 10),
+                    ]),
+                    status: 200,
+                    headers: ['Content-Type' => 'text/event-stream'],
+                ),
             ]),
         ]);
 
@@ -184,15 +186,17 @@ describe('tool calls', function (): void {
                     status: 200,
                     headers: ['Content-Type' => 'text/event-stream'],
                 ),
-                Http::response([
-                    'id' => 'msg_2',
-                    'type' => 'message',
-                    'role' => 'assistant',
-                    'model' => 'claude-sonnet-4-6',
-                    'content' => [['type' => 'text', 'text' => 'The number is 72019']],
-                    'stop_reason' => 'end_turn',
-                    'usage' => ['input_tokens' => 20, 'output_tokens' => 10],
-                ]),
+                Http::response(
+                    body: $this->ssePayload([
+                        $this->messageStart(),
+                        $this->contentBlockStart(0, ['type' => 'text', 'text' => '']),
+                        $this->contentBlockDelta(0, ['type' => 'text_delta', 'text' => 'The number is 72019']),
+                        $this->contentBlockStop(0),
+                        $this->messageDelta('end_turn', 10),
+                    ]),
+                    status: 200,
+                    headers: ['Content-Type' => 'text/event-stream'],
+                ),
             ]),
         ]);
 
@@ -1037,4 +1041,41 @@ describe('provider tool citations', function (): void {
 
         expect($citations)->toBe([['https://laravel-news.com/laravel-13', 'Laravel 13']]);
     });
+});
+
+test('streaming without a stop reason throws', function (): void {
+    Http::fake([
+        'api.anthropic.com/*' => Http::response(
+            body: $this->ssePayload([
+                $this->messageStart(),
+                $this->contentBlockStart(0, ['type' => 'text', 'text' => '']),
+                $this->contentBlockDelta(0, ['type' => 'text_delta', 'text' => 'Partial']),
+            ]),
+            status: 200,
+            headers: ['Content-Type' => 'text/event-stream'],
+        ),
+    ]);
+
+    $this->collectStreamEvents();
+})->throws(StreamErrorException::class, 'The provider ended the stream without completing the step.');
+
+test('a later message delta without a stop reason keeps the stop reason', function (): void {
+    Http::fake([
+        'api.anthropic.com/*' => Http::response(
+            body: $this->ssePayload([
+                $this->messageStart(),
+                $this->contentBlockStart(0, ['type' => 'text', 'text' => '']),
+                $this->contentBlockDelta(0, ['type' => 'text_delta', 'text' => 'Hello']),
+                $this->contentBlockStop(0),
+                $this->messageDelta('end_turn', 5),
+                ['type' => 'message_delta', 'delta' => [], 'usage' => ['output_tokens' => 7]],
+            ]),
+            status: 200,
+            headers: ['Content-Type' => 'text/event-stream'],
+        ),
+    ]);
+
+    $events = $this->collectStreamEvents();
+
+    expect(end($events))->toBeInstanceOf(StreamEnd::class)->reason->toBe(FinishReason::Stop->value);
 });

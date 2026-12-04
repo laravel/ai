@@ -262,7 +262,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
     /**
      * Stream a single Converse step, returning the parsed step response.
      *
-     * @return Generator<int, StreamEvent, mixed, StepResponse>
+     * @return Generator<int, StreamEvent, mixed, StepResponse|null>
      */
     protected function processTextStream(
         string $invocationId,
@@ -297,7 +297,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
         $currentReasoningSignature = '';
         $currentReasoningRedacted = '';
         $hasReasoningBlocks = false;
-        $stopReason = 'stop';
+        $stopReason = null;
 
         $emitTextStart = function () use (&$textId, $invocationId, $timestamp): ?StreamEvent {
             if ($textId !== '') {
@@ -505,6 +505,10 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
             if (isset($event['metadata']['usage'])) {
                 $totalUsage = $totalUsage->add($this->extractUsage($event['metadata']));
             }
+        }
+
+        if ($stopReason === null) {
+            return null;
         }
 
         if ($structuredOutput !== null) {
