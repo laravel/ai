@@ -33,7 +33,7 @@ trait BuildsTextRequests
             'max_tokens' => $options?->maxTokens ?? 64_000,
         ];
 
-        $providerOptions = $options?->providerOptions($provider->driver()) ?? [];
+        $providerOptions = $this->resolveProviderOptions($options, $provider) ?? [];
 
         if (filled($instructions)) {
             $body['system'] = $instructions;
@@ -81,6 +81,16 @@ trait BuildsTextRequests
     }
 
     /**
+     * Resolve the provider options the agent and prompt set for this provider.
+     *
+     * @return array<string, mixed>|null
+     */
+    protected function resolveProviderOptions(?TextGenerationOptions $options, Provider $provider): ?array
+    {
+        return $options?->providerOptions($provider->driver());
+    }
+
+    /**
      * Run the step in the code execution container the previous step used.
      */
     protected function withContainer(array $body, StepContext $stepContext): array
@@ -93,6 +103,20 @@ trait BuildsTextRequests
             $body['container']['id'] ??= $stepContext->continuationToken;
         } else {
             $body['container'] ??= $stepContext->continuationToken;
+        }
+
+        return $body;
+    }
+
+    /**
+     * Stream each function tool's input as Claude writes it, rather than once each parameter is complete.
+     */
+    protected function withEagerInputStreaming(array $body): array
+    {
+        foreach ($body['tools'] ?? [] as $index => $tool) {
+            if (! isset($tool['type'])) {
+                $body['tools'][$index]['eager_input_streaming'] = true;
+            }
         }
 
         return $body;

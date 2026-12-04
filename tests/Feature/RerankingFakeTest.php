@@ -197,3 +197,9 @@ test('collection rerank macro records timeout', function (): void {
 
     Reranking::assertReranked(fn (RerankingPrompt $prompt): bool => $prompt->timeout === 45);
 });
+
+test('rejects a fake response that is not a ranking', function (): void {
+    Reranking::fake([['First doc', 'Second doc']]);
+
+    Reranking::of(['First doc', 'Second doc'])->rerank('query');
+})->throws(RuntimeException::class, 'Fake reranking responses must be a RerankingResponse or an array of RankedDocument instances.');
