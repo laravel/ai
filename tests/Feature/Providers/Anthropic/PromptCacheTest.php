@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
+use Laravel\Ai\Attributes\CacheConversation;
 use Laravel\Ai\Attributes\CacheInstructions;
 use Laravel\Ai\Attributes\CacheToolDefinitions;
 use Tests\Fixtures\Agents\AnthropicToolSearchAgent;
@@ -170,3 +171,24 @@ test('the streaming path stamps the same breakpoints', function (): void {
             && Arr::last($body['tools'])['cache_control'] === ['type' => 'ephemeral'];
     });
 });
+
+test('cache conversation attribute enables automatic caching', function (): void {
+    (new #[CacheInstructions('1h')] #[CacheConversation('5m')] class extends PromptCacheAgent {})->prompt('Hi', provider: 'anthropic');
+
+    Http::assertSent(function ($request): bool {
+        $body = $request->data();
+
+        return $body['cache_control'] === ['type' => 'ephemeral', 'ttl' => '5m']
+            && $body['system'][0]['cache_control'] === ['type' => 'ephemeral', 'ttl' => '1h'];
+    });
+});
+
+test('an automatic cache from provider options takes precedence over the conversation attribute', function (): void {
+    (new #[CacheConversation('1h')] class(options: ['cache_control' => ['type' => 'ephemeral']]) extends PromptCacheAgent {})->prompt('Hi', provider: 'anthropic');
+
+    Http::assertSent(fn ($request): bool => $request->data()['cache_control'] === ['type' => 'ephemeral']);
+});
+
+test('a one-hour conversation cache requires explicit breakpoints to use the same ttl', function (): void {
+    (new #[CacheToolDefinitions('5m')] #[CacheConversation('1h')] class extends PromptCacheAgent {})->prompt('Hi', provider: 'anthropic');
+})->throws(InvalidArgumentException::class);
