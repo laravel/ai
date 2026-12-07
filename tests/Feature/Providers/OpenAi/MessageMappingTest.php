@@ -561,7 +561,7 @@ test('a document openai cannot take, or without the exact type openai takes, is 
     $history[2]->toolResults[0]->attachments = [
         Files\Document::fromString("PK\0\0", 'application/zip')->as('archive.zip'),
         Files\Document::fromString('%PDF-1.4', 'application/pdf; version=1.4')->as('report.pdf'),
-        new Base64Document(base64_encode('%PDF-1.4'))->as('untyped.pdf'),
+        (new Base64Document(base64_encode('%PDF-1.4')))->as('untyped.pdf'),
     ];
 
     agent('Hi.', $history, [new FileReturningTool('')])->prompt('Thanks', provider: 'openai');
