@@ -332,3 +332,15 @@ test('streaming finish reason maps correctly', function (string $doneReason, $ex
     'length maps to Length' => ['length', FinishReason::Length],
     'unknown maps to Unknown' => ['unknown_reason', FinishReason::Unknown],
 ]);
+
+test('streaming without a done chunk throws', function (): void {
+    Http::fake([
+        '*' => Http::response(
+            body: $this->ndjsonPayload([$this->chatChunk('Partial')]),
+            status: 200,
+            headers: ['Content-Type' => 'application/x-ndjson'],
+        ),
+    ]);
+
+    $this->collectStreamEvents();
+})->throws(StreamErrorException::class, 'The provider ended the stream without completing the step.');

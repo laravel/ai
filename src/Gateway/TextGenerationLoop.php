@@ -5,6 +5,7 @@ namespace Laravel\Ai\Gateway;
 use Closure;
 use Generator;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Laravel\Ai\Approvals\Approval;
 use Laravel\Ai\Approvals\Decision;
@@ -1213,14 +1214,14 @@ class TextGenerationLoop
     }
 
     /**
-     * Drop provider tools the provider cannot run, unwrapping tool search into its deferred tools.
+     * Drop and log provider tools the provider cannot run, unwrapping tool search into its deferred tools.
      *
      * @param  array<Tool|ProviderTool>  $tools
      * @return array<Tool|ProviderTool>
      */
     protected function toolsSupportedBy(TextProvider $provider, array $tools): array
     {
-        return (new Collection($tools))->flatMap(fn ($tool): array => match (true) {
+        $supported = (new Collection($tools))->flatMap(fn ($tool): array => match (true) {
             $tool instanceof CodeExecution => $provider instanceof SupportsCodeExecution ? [$tool] : [],
             $tool instanceof FileSearch => $provider instanceof SupportsFileSearch ? [$tool] : [],
             $tool instanceof ToolSearch => $provider instanceof SupportsToolSearch ? [$tool] : $tool->tools,
@@ -1228,6 +1229,16 @@ class TextGenerationLoop
             $tool instanceof WebSearch => $provider instanceof SupportsWebSearch ? [$tool] : [],
             $tool instanceof ProviderTool => [],
             default => [$tool],
-        })->all();
+        });
+
+        $skipped = (new Collection($tools))
+            ->filter(fn ($tool): bool => $tool instanceof ProviderTool && ! $tool instanceof ToolSearch && ! in_array($tool, $supported->all(), true))
+            ->map(fn (ProviderTool $tool): string => class_basename($tool));
+
+        if ($skipped->isNotEmpty()) {
+            Log::warning('AI provider ['.$provider->name().'] skipped provider tools it does not support: ['.$skipped->implode(', ').'].');
+        }
+
+        return $supported->all();
     }
 }

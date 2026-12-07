@@ -116,6 +116,12 @@ return [
             'key' => env('JINA_API_KEY'),
         ],
 
+        'laravel-cloud' => [
+            'driver' => 'laravel-cloud',
+            'key' => env('LARAVEL_CLOUD_MODEL_GATEWAY_API_KEY'),
+            'url' => env('LARAVEL_CLOUD_MODEL_GATEWAY_URL', 'https://gateway.laravel.cloud'),
+        ],
+
         'mistral' => [
             'driver' => 'mistral',
             'key' => env('MISTRAL_API_KEY'),
@@ -138,6 +144,12 @@ return [
             'driver' => 'openai-compatible',
             'url' => env('OPENAI_COMPATIBLE_URL'),
             'key' => env('OPENAI_COMPATIBLE_API_KEY'),
+        ],
+
+        'open-responses' => [
+            'driver' => 'open-responses',
+            'url' => env('OPEN_RESPONSES_URL'),
+            'key' => env('OPEN_RESPONSES_API_KEY'),
         ],
 
         'openrouter' => [

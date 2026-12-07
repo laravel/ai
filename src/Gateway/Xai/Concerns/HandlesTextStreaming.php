@@ -290,6 +290,10 @@ trait HandlesTextStreaming
             }
         }
 
+        if ($responseData === []) {
+            return null;
+        }
+
         return new StepResponse(
             text: $currentText,
             toolCalls: $toolCalls,

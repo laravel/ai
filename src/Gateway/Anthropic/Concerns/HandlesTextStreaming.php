@@ -376,12 +376,16 @@ trait HandlesTextStreaming
             }
 
             if ($type === 'message_delta') {
-                $stopReason = $data['delta']['stop_reason'] ?? '';
+                $stopReason = $data['delta']['stop_reason'] ?? $stopReason;
                 $container = $data['delta']['container']['id'] ?? $container;
 
                 // Usage on message_delta is cumulative for the whole message...
                 $usage = $this->extractUsage(['usage' => array_merge($messageUsage, $data['usage'] ?? [])]);
             }
+        }
+
+        if ($stopReason === '') {
+            return null;
         }
 
         // Closed once the step is over rather than once per block, so the step is one message...

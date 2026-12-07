@@ -2,6 +2,7 @@
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Events\Dispatcher;
+use Illuminate\Support\Facades\Log;
 use JMac\Testing\Double;
 use Laravel\Ai\Approvals\Approval;
 use Laravel\Ai\Approvals\Decision;
@@ -317,7 +318,8 @@ test('it resumes a paused step running only the still-pending gated call', funct
     expect($gated->calls)->toBe(1)
         ->and($ungated->calls)->toBe(0)
         ->and($response->hasPendingApprovals())->toBeFalse()
-        ->and($response->toolResults->pluck('id')->all())->toBe(['call-ungated', 'call-gated'])
+        ->and($response->toolResults->pluck('id')->all())->toBe(['call-gated', 'call-ungated'])
+        ->and(collect($gateway->messages[0])->whereInstanceOf(ToolResultMessage::class)->first()->toolResults->pluck('id')->all())->toBe(['call-gated', 'call-ungated'])
         ->and($response->text)->toBe('done');
 });
 
@@ -867,6 +869,8 @@ test('it throws when streaming tool calls do not match local tools', function ()
 });
 
 test('it repairs missing generation tool calls for agents with the repair attribute', function (): void {
+    Log::swap(Mockery::spy());
+
     $tool = new TextGenerationLoopCountingTool;
     $gateway = new TextGenerationLoopFakeGateway([
         new StepResponse('', [new ToolCall('call-1', 'MissingTool', [], 'call-1')], FinishReason::ToolCalls, new TextUsage, new Meta('fake', 'model')),
@@ -918,6 +922,8 @@ test('it budgets an implicit step for a repaired tool call', function (): void {
 });
 
 test('it executes local tools when provider-hosted tools are also registered', function (): void {
+    Log::swap(Mockery::spy());
+
     $tool = new TextGenerationLoopCountingTool;
     $toolCall = new ToolCall('call-1', TextGenerationLoopCountingTool::class, [], 'call-1');
     $gateway = new TextGenerationLoopFakeGateway([
@@ -1120,6 +1126,7 @@ test('it sends the deferred tools as regular tools on a streamed generation when
 });
 
 test('it drops provider tools the provider does not support before calling the gateway', function (): void {
+    Log::swap($log = Mockery::spy());
     $gateway = new TextGenerationLoopFakeGateway([
         new StepResponse('done', [], FinishReason::Stop, new TextUsage, new Meta('fake', 'model')),
     ]);
@@ -1141,6 +1148,8 @@ test('it drops provider tools the provider does not support before calling the g
     );
 
     expect($gateway->tools)->toBe([[$regular, $webSearch]]);
+
+    $log->shouldHaveReceived('warning')->once()->with('AI provider [fake] skipped provider tools it does not support: [WebFetch, CodeExecution].');
 });
 
 test('it rejects more than one tool search wrapper on a supporting provider', function (): void {

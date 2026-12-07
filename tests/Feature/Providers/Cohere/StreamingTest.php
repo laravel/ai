@@ -187,3 +187,10 @@ test('streaming error event stops stream', function (): void {
         ->and($error->type)->toBe('timeout')
         ->and($error->message)->toBe('Generation timed out');
 });
+
+test('streaming without a finish reason throws', function (): void {
+    // The text events without the closing message-end, which carries the finish reason...
+    Http::fake(['*' => $this->fakeStreamResponse(array_slice($this->streamTextEvents('Partial'), 0, -1))]);
+
+    $this->collectStreamEvents();
+})->throws(StreamErrorException::class, 'The provider ended the stream without completing the step.');

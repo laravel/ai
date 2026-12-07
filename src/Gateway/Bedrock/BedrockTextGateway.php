@@ -268,7 +268,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
     /**
      * Stream a single Converse step, returning the parsed step response.
      *
-     * @return Generator<int, StreamEvent, mixed, StepResponse>
+     * @return Generator<int, StreamEvent, mixed, StepResponse|null>
      */
     protected function processTextStream(
         string $invocationId,
@@ -303,7 +303,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
         $currentReasoningSignature = '';
         $currentReasoningRedacted = '';
         $hasReasoningBlocks = false;
-        $stopReason = 'stop';
+        $stopReason = null;
 
         $emitTextStart = function () use (&$textId, $invocationId, $timestamp): ?StreamEvent {
             if ($textId !== '') {
@@ -511,6 +511,10 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
             if (isset($event['metadata']['usage'])) {
                 $totalUsage = $totalUsage->add($this->extractUsage($event['metadata']));
             }
+        }
+
+        if ($stopReason === null) {
+            return null;
         }
 
         if ($structuredOutput !== null) {
@@ -898,13 +902,13 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
      */
     protected function formatMessages(array $messages, ?string $model = null): array
     {
-        return (new Collection($messages))->map(fn (\Laravel\Ai\Messages\AssistantMessage|\Laravel\Ai\Messages\ToolResultMessage|\Laravel\Ai\Messages\UserMessage|\Laravel\Ai\Messages\Message|array $message): array => match (true) {
+        return $this->ensureUniqueDocumentNames((new Collection($messages))->map(fn (\Laravel\Ai\Messages\AssistantMessage|\Laravel\Ai\Messages\ToolResultMessage|\Laravel\Ai\Messages\UserMessage|\Laravel\Ai\Messages\Message|array $message): array => match (true) {
             $message instanceof AssistantMessage => $this->formatAssistantMessage($message),
             $message instanceof ToolResultMessage => $this->formatToolResultMessage($message, $model),
             $message instanceof UserMessage => $this->formatUserMessage($message),
             $message instanceof Message => $this->formatGenericMessage($message),
             default => $this->formatArrayMessage($message),
-        })->all();
+        })->all());
     }
 
     /**
