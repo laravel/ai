@@ -17,6 +17,8 @@ use Tests\Fixtures\Agents\MultiStepToolAgent;
 use Tests\Fixtures\Agents\NestedStructuredAgent;
 use Tests\Fixtures\Agents\StructuredAgent;
 use Tests\Fixtures\Agents\ToolChoiceAgent;
+use Tests\Fixtures\Tools\NonStrictTool;
+use Tests\Fixtures\Tools\RandomNumberGenerator;
 
 use function Laravel\Ai\agent;
 
@@ -170,6 +172,68 @@ test('none tool choice prevents tool calls', function (): void {
     (new ToolChoiceAgent('none'))->prompt('Just talk', provider: 'openai-compatible');
 
     Http::assertSent(fn (Request $request): bool => json_decode($request->body(), true)['tool_choice'] === 'none');
+});
+
+test('tool with Strict attribute omits strict by default', function (): void {
+    Http::fake(['*' => fakeOpenAiCompatibleResponse('42')]);
+
+    agent(tools: [new RandomNumberGenerator])->prompt('Give me a random number', provider: 'openai-compatible');
+
+    Http::assertSent(function (Request $request): bool {
+        $function = collect(data_get(json_decode($request->body(), true), 'tools'))
+            ->firstWhere('function.name', 'RandomNumberGenerator')['function'];
+
+        return ! array_key_exists('strict', $function);
+    });
+});
+
+test('tool with Strict attribute sends strict true when strict tools are enabled on the instance', function (): void {
+    config(['ai.providers.openai-compatible' => [
+        ...config('ai.providers.openai-compatible'),
+        'strict_tools' => true,
+    ]]);
+
+    Http::fake(['*' => fakeOpenAiCompatibleResponse('42')]);
+
+    agent(tools: [new RandomNumberGenerator])->prompt('Give me a random number', provider: 'openai-compatible');
+
+    Http::assertSent(function (Request $request): bool {
+        $function = collect(data_get(json_decode($request->body(), true), 'tools'))
+            ->firstWhere('function.name', 'RandomNumberGenerator')['function'];
+
+        return $function === [
+            'name' => 'RandomNumberGenerator',
+            'description' => 'This tool can be used to generate cryptographically secure random numbers.',
+            'parameters' => [
+                'type' => 'object',
+                'properties' => [
+                    'min' => ['description' => 'The minimum value of the random number', 'default' => 1, 'type' => 'integer'],
+                    'max' => ['description' => 'The maximum value of the random number', 'default' => 100, 'type' => 'integer'],
+                ],
+                'required' => ['min', 'max'],
+                'additionalProperties' => false,
+            ],
+            'strict' => true,
+        ];
+    });
+});
+
+test('tool without Strict attribute omits strict when strict tools are enabled on the instance', function (): void {
+    config(['ai.providers.openai-compatible' => [
+        ...config('ai.providers.openai-compatible'),
+        'strict_tools' => true,
+    ]]);
+
+    Http::fake(['*' => fakeOpenAiCompatibleResponse('ok')]);
+
+    agent(tools: [new NonStrictTool])->prompt('Hi', provider: 'openai-compatible');
+
+    Http::assertSent(function (Request $request): bool {
+        $function = collect(data_get(json_decode($request->body(), true), 'tools'))
+            ->firstWhere('function.name', 'NonStrictTool')['function'];
+
+        return ! array_key_exists('strict', $function);
+    });
 });
 
 test('max tokens uses the max_tokens field by default', function (): void {
