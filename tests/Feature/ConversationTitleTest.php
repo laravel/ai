@@ -106,3 +106,13 @@ test('a bound title agent is faked under its own class', function (): void {
 
     expect(titleOfConversationStartedWith('I want a refund'))->toBe('Billing Refund Request');
 });
+
+test('the generated title is trimmed before it is shortened', function (string $title, string $expected): void {
+    RememberingAssistantAgent::fake(['First answer']);
+    ConversationTitleAgent::fake([$title]);
+
+    expect(titleOfConversationStartedWith('Hello'))->toBe($expected);
+})->with([
+    'surrounding whitespace' => ["\n\nGreeting Conversation\n", 'Greeting Conversation'],
+    'whitespace past the limit' => ["\n\n".str_repeat('a', 100), str_repeat('a', 100)],
+]);
