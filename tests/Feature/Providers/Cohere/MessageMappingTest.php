@@ -3,6 +3,7 @@
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
+use Laravel\Ai\Files\Audio;
 use Laravel\Ai\Files\Base64Image;
 use Laravel\Ai\Files\Document;
 use Laravel\Ai\Files\RemoteImage;
@@ -119,6 +120,21 @@ test('document attachments throw', function (): void {
     expect(fn () => agent('You are helpful.')->prompt(
         'What is in this document?',
         attachments: [Document::fromString('contents', 'text/plain')],
+        provider: 'cohere',
+    ))->toThrow(
+        InvalidArgumentException::class,
+        'Cohere does not support document attachments. Only image attachments are supported.',
+    );
+
+    Http::assertNothingSent();
+});
+
+test('audio attachments throw', function (): void {
+    Http::fake(['*' => $this->fakeTextResponse()]);
+
+    expect(fn () => agent('You are helpful.')->prompt(
+        'What is in this recording?',
+        attachments: [Audio::fromBase64(base64_encode('fake-audio'), 'audio/mpeg')],
         provider: 'cohere',
     ))->toThrow(
         InvalidArgumentException::class,

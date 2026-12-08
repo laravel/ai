@@ -332,21 +332,6 @@ test('named instances resolve provider options by their instance name', function
         && data_get(json_decode($request->body(), true), 'top_k') === 10);
 });
 
-function fakeOpenAiCompatibleResponse(string $content)
-{
-    return Http::response([
-        'id' => 'chatcmpl-123',
-        'object' => 'chat.completion',
-        'model' => 'local-model',
-        'choices' => [[
-            'index' => 0,
-            'message' => ['role' => 'assistant', 'content' => $content],
-            'finish_reason' => 'stop',
-        ]],
-        'usage' => ['prompt_tokens' => 1, 'completion_tokens' => 1],
-    ]);
-}
-
 test('prompting runs a tool call that finishes with stop', function (): void {
     Http::fakeSequence()
         ->push([
