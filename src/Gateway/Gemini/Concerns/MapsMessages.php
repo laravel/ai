@@ -13,7 +13,7 @@ trait MapsMessages
     /**
      * Map the given Laravel messages to Gemini interaction input steps.
      */
-    protected function mapMessagesToInput(array $messages): array
+    protected function mapMessagesToInput(array $messages, string $model): array
     {
         $input = [];
 
@@ -23,7 +23,7 @@ trait MapsMessages
             match ($message->role) {
                 MessageRole::User => $this->mapUserMessage($message, $input),
                 MessageRole::Assistant => $this->mapAssistantMessage($message, $input),
-                MessageRole::ToolResult => $this->mapToolResultMessage($message, $input),
+                MessageRole::ToolResult => $this->mapToolResultMessage($message, $input, $model),
             };
         }
 
@@ -92,13 +92,13 @@ trait MapsMessages
     /**
      * Map a tool result message to Gemini function result steps.
      */
-    protected function mapToolResultMessage(ToolResultMessage|Message $message, array &$input): void
+    protected function mapToolResultMessage(ToolResultMessage|Message $message, array &$input, string $model): void
     {
         if (! $message instanceof ToolResultMessage) {
             return;
         }
 
-        foreach ($this->buildFunctionResultSteps($message->toolResults->all()) as $step) {
+        foreach ($this->buildFunctionResultSteps($message->toolResults->all(), $model) as $step) {
             $input[] = $step;
         }
     }

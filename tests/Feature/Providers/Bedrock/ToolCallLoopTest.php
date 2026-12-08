@@ -353,3 +353,28 @@ test('a remote document is noted in its tool result without being fetched', func
     ]);
     Http::assertNothingSent();
 });
+
+test('document names repeated across a prompt and tool results are numbered', function (): void {
+    $requests = [];
+    $client = $this->fakeBedrockConverseSequence([
+        bedrockToolCallResponse('t1'),
+        bedrockTextResponse('Done.'),
+    ], $requests);
+
+    (new TextGenerationLoop($this->gatewayWithClient($client)))->generate(
+        $this->bedrockProvider(),
+        'anthropic.claude-opus-4-7-v1:0',
+        null,
+        messages: [new UserMessage('Compare the reports', [Document::fromString('%PDF-1.4 a', 'application/pdf')->as('report.pdf')])],
+        tools: [new FileReturningTool(ToolResponse::make('Here are the reports.', [
+            Document::fromString('%PDF-1.4 b', 'application/pdf')->as('report.pdf'),
+            Document::fromString('%PDF-1.4 c', 'application/pdf')->as('report.pdf'),
+        ]), 'FixedNumberGenerator')],
+        options: new TextGenerationOptions(maxSteps: 5),
+    );
+
+    $messages = $requests[1]['messages'];
+
+    expect(collect($messages[0]['content'])->pluck('document.name')->filter()->values()->all())->toBe(['report'])
+        ->and(collect($messages[2]['content'][0]['toolResult']['content'])->pluck('document.name')->filter()->values()->all())->toBe(['report (2)', 'report (3)']);
+});

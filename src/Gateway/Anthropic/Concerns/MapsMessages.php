@@ -117,7 +117,7 @@ trait MapsMessages
                         $toolResult,
                         fn (string $text): array => ['type' => 'text', 'text' => $text],
                         function ($file): array {
-                            $this->ensureToolResultImageType($file, ['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
+                            $this->ensureToolResultImageType($file);
 
                             return $this->mapAttachments(collect([$file]))[0];
                         },

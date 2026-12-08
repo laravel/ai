@@ -3,22 +3,27 @@
 namespace Laravel\Ai\Gateway\Concerns;
 
 use Closure;
+use Illuminate\Http\Client\HttpClientException;
+use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use Laravel\Ai\Files\Document;
 use Laravel\Ai\Files\Image;
+use Laravel\Ai\Files\LocalDocument;
+use Laravel\Ai\Files\LocalImage;
 use Laravel\Ai\Files\ProviderImage;
 use Laravel\Ai\Files\RemoteImage;
+use Laravel\Ai\Files\StoredDocument;
+use Laravel\Ai\Files\StoredImage;
 use Laravel\Ai\Responses\Data\ToolResult;
+use RuntimeException;
 
 trait MapsToolResultAttachments
 {
     /**
-     * Map a tool result to content parts: its text, followed by the files it returned.
+     * Map a tool result to its text part followed by a part per file, noting each file the provider can't receive.
      *
-     * A file the provider can't receive is noted in the text instead, since the tool has already run...
-     *
-     * @param  Closure(string): array  $text  Maps text to a content part.
-     * @param  Closure(Image|Document): array  $attachment  Maps a file to a content part, throwing an InvalidArgumentException when the provider can't receive it.
+     * @param  Closure(string): array  $text
+     * @param  Closure(Image|Document): array  $attachment
      * @return array<int, array>
      */
     protected function mapToolResultParts(ToolResult $toolResult, Closure $text, Closure $attachment): array
@@ -28,8 +33,15 @@ trait MapsToolResultAttachments
 
         foreach ($toolResult->attachments as $file) {
             try {
+                $this->ensureToolResultFileExists($file);
+
                 $parts[] = $attachment($file);
             } catch (InvalidArgumentException) {
+                $notes[] = $toolResult->attachmentNote($file);
+            } catch (RuntimeException|HttpClientException $e) {
+                // A stored conversation replays its files every turn, so one that has since gone missing must not fail the turn...
+                report($e);
+
                 $notes[] = $toolResult->attachmentNote($file);
             }
         }
@@ -43,14 +55,25 @@ trait MapsToolResultAttachments
     }
 
     /**
-     * Throw for an image in a format the provider can't take in tool results, so it's noted instead.
-     *
-     * An image sent inline needs one of the given types, exactly as it's sent. A remote or provider image is sent as a
-     * reference, so it's only checked when it declares a type, rather than fetched to find out.
+     * Throw for a local or stored file that no longer exists, since gateways read their paths directly.
+     */
+    protected function ensureToolResultFileExists(Image|Document $file): void
+    {
+        if (($file instanceof LocalImage || $file instanceof LocalDocument) && ! is_file($file->path)) {
+            throw new RuntimeException("File does not exist at path [{$file->path}].");
+        }
+
+        if (($file instanceof StoredImage || $file instanceof StoredDocument) && ! Storage::disk($file->disk)->exists($file->path)) {
+            throw new RuntimeException("File [{$file->path}] does not exist on disk [{$file->disk}].");
+        }
+    }
+
+    /**
+     * Throw for an image the provider can't take in tool results; an image sent by reference is only checked when it declares a type.
      *
      * @param  list<string>  $mimeTypes
      */
-    protected function ensureToolResultImageType(Image|Document $file, array $mimeTypes): void
+    protected function ensureToolResultImageType(Image|Document $file, array $mimeTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']): void
     {
         if (! $file instanceof Image) {
             return;

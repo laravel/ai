@@ -105,3 +105,20 @@ test('tool result text notes each attachment for providers that cannot receive t
 test('a tool result without attachments leaves them out of its array form', function (): void {
     expect((new ToolResult('id', 'name', [], 'val'))->toArray())->not->toHaveKey('attachments');
 });
+
+test('stored attachments that are not images or documents are dropped', function (): void {
+    $restored = ToolResult::fromArray([
+        'id' => 'id',
+        'name' => 'name',
+        'arguments' => [],
+        'result' => 'Here is the chart.',
+        'attachments' => [
+            'junk',
+            ['type' => 'unknown'],
+            ['type' => 'base64-audio', 'base64' => base64_encode('mp3'), 'mime' => 'audio/mpeg'],
+            ['type' => 'base64-image', 'base64' => base64_encode('png'), 'mime' => 'image/png'],
+        ],
+    ]);
+
+    expect(array_map(fn ($file) => $file->toArray()['type'], $restored->attachments))->toBe(['base64-image']);
+});

@@ -2,7 +2,6 @@
 
 namespace Laravel\Ai\Tools;
 
-use InvalidArgumentException;
 use Laravel\Ai\Files\Document;
 use Laravel\Ai\Files\Image;
 use Stringable;
@@ -19,17 +18,19 @@ class ToolResponse implements Stringable
     /**
      * Create a new tool response instance.
      *
-     * @param  iterable<int, Image|Document>  $attachments
+     * @param  iterable<Image|Document>  $attachments
      */
     public function __construct(public string $text = '', iterable $attachments = [])
     {
-        $this->attach(...$attachments);
+        foreach ($attachments as $attachment) {
+            $this->attach($attachment);
+        }
     }
 
     /**
      * Create a new tool response instance.
      *
-     * @param  iterable<int, Image|Document>  $attachments
+     * @param  iterable<Image|Document>  $attachments
      */
     public static function make(Stringable|string $text = '', iterable $attachments = []): self
     {
@@ -39,15 +40,9 @@ class ToolResponse implements Stringable
     /**
      * Attach files for the model to see along with the text.
      */
-    public function attach(mixed ...$files): static
+    public function attach(Image|Document ...$files): static
     {
-        foreach ($files as $file) {
-            if (! $file instanceof Image && ! $file instanceof Document) {
-                throw new InvalidArgumentException('Tool responses can only attach images and documents, ['.get_debug_type($file).'] given.');
-            }
-
-            $this->attachments[] = $file;
-        }
+        array_push($this->attachments, ...array_values($files));
 
         return $this;
     }

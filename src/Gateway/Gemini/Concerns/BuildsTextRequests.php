@@ -51,7 +51,7 @@ trait BuildsTextRequests
         }
 
         return [
-            ...$this->assembleRequestBody($model, $this->extractToolResultsInput($messages), $instructions, $tools, $schema, $options, $provider),
+            ...$this->assembleRequestBody($model, $this->extractToolResultsInput($messages, $model), $instructions, $tools, $schema, $options, $provider),
             'previous_interaction_id' => $previousInteractionId,
         ];
     }
@@ -59,12 +59,12 @@ trait BuildsTextRequests
     /**
      * Extract function result steps from the trailing tool result message for a continuation request.
      */
-    protected function extractToolResultsInput(array $messages): array
+    protected function extractToolResultsInput(array $messages, string $model): array
     {
         $lastMessage = end($messages);
 
         return $lastMessage instanceof ToolResultMessage
-            ? $this->buildFunctionResultSteps($lastMessage->toolResults->all())
+            ? $this->buildFunctionResultSteps($lastMessage->toolResults->all(), $model)
             : [];
     }
 
@@ -88,7 +88,7 @@ trait BuildsTextRequests
         ?array $schema,
         ?TextGenerationOptions $options,
     ): array {
-        $input = $this->mapMessagesToInput($messages);
+        $input = $this->mapMessagesToInput($messages, $model);
 
         return $this->assembleRequestBody($model, $input, $instructions, $tools, $schema, $options, $provider);
     }
@@ -172,13 +172,13 @@ trait BuildsTextRequests
      *
      * @param  array<ToolResult>  $toolResults
      */
-    protected function buildFunctionResultSteps(array $toolResults): array
+    protected function buildFunctionResultSteps(array $toolResults, string $model): array
     {
         return array_values(array_map(fn ($result): array => array_filter([
             'type' => 'function_result',
             'name' => $result->name,
             'call_id' => $result->id,
-            'result' => $result->attachments === []
+            'result' => $result->attachments === [] || ! $this->takesFunctionResultFiles($model)
                 ? [['type' => 'text', 'text' => $result->text()]]
                 : $this->mapToolResultParts(
                     $result,
@@ -189,19 +189,22 @@ trait BuildsTextRequests
     }
 
     /**
-     * Map a file a tool returned to a Gemini function result content block.
-     *
-     * Function results take PNG, JPEG and WebP images, and PDF, CSV and office documents. Plain text is sent as text, and
-     * other files are noted...
+     * Determine whether the given model takes files in function results, which Gemini limits to Gemini 3 and later.
+     */
+    protected function takesFunctionResultFiles(string $model): bool
+    {
+        return preg_match('/gemini-[12][.-]/', $model) !== 1;
+    }
+
+    /**
+     * Map a file a tool returned to a Gemini function result content block, sending a plain text document as text.
      */
     protected function mapFunctionResultAttachment(Image|Document $file): array
     {
-        // A file Gemini has stored is referenced by its URI, without a type...
         if ($file instanceof ProviderImage || $file instanceof ProviderDocument) {
             return $this->mapAttachment($file);
         }
 
-        // Other files are sent with their type as it is, so that's what's checked...
         $mime = $file->mimeType();
         $type = strtolower(trim((string) strtok((string) $mime, ';')));
 

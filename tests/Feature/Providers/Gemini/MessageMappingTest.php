@@ -1,7 +1,9 @@
 <?php
 
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\Contracts\Agent;
@@ -448,4 +450,40 @@ test('a file is only sent to gemini with the exact type its function results tak
         ])],
         ['type' => 'document', 'uri' => 'files/report'],
     ]);
+});
+
+test('files a tool returned are noted for gemini models before gemini 3', function (): void {
+    Http::fake([
+        'generativelanguage.googleapis.com/*' => $this->fakeTextResponse('OK'),
+    ]);
+
+    agent('Hi.', toolResultWithFilesHistory(), [new FileReturningTool('')])->prompt('Thanks', provider: 'gemini', model: 'gemini-2.5-flash');
+
+    expect(collect(geminiRequestBody()['input'])->firstWhere('type', 'function_result')['result'])->toBe([[
+        'type' => 'text',
+        'text' => implode("\n", [
+            'Here is the chart.',
+            '(The tool returned the image [red.png], but it could not be sent to this model.)',
+            '(The tool returned the document [report.pdf], but it could not be sent to this model.)',
+        ]),
+    ]]);
+});
+
+test('a remote file that can no longer be fetched is noted in a gemini function result', function (): void {
+    Exceptions::fake();
+    Http::fake([
+        'generativelanguage.googleapis.com/*' => $this->fakeTextResponse('OK'),
+        'example.com/*' => Http::response('Gone', 404),
+    ]);
+
+    $history = toolResultWithFilesHistory();
+    $history[2]->toolResults[0]->attachments = [Files\Image::fromUrl('https://example.com/chart.png', 'image/png')];
+
+    agent('Hi.', $history, [new FileReturningTool('')])->prompt('Thanks', provider: 'gemini');
+
+    expect(collect(geminiRequestBody()['input'])->firstWhere('type', 'function_result')['result'])->toBe([[
+        'type' => 'text',
+        'text' => "Here is the chart.\n(The tool returned the image [chart.png], but it could not be sent to this model.)",
+    ]]);
+    Exceptions::assertReported(RequestException::class);
 });

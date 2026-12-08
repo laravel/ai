@@ -158,7 +158,7 @@ trait MapsMessages
     /**
      * Map a tool result message to OpenAI format.
      */
-    protected function mapToolResultMessage(ToolResultMessage|Message $message, array &$input, ?Provider $provider = null): void
+    protected function mapToolResultMessage(ToolResultMessage|Message $message, array &$input, Provider $provider): void
     {
         if (! $message instanceof ToolResultMessage) {
             return;
@@ -170,8 +170,7 @@ trait MapsMessages
     }
 
     /**
-     * Throw for a document OpenAI can't take as a file input, so it's noted instead: PDFs, text and code, and office
-     * documents. A file OpenAI has stored, or one sent by URL without a declared type, is left to OpenAI.
+     * Throw for a document OpenAI file inputs don't take; one sent by ID or URL is only checked when it declares a type.
      */
     protected function ensureToolResultDocumentType(Image|Document $file): void
     {
@@ -179,7 +178,6 @@ trait MapsMessages
             return;
         }
 
-        // A file sent by ID or URL carries no type, so only one it declares is checked...
         if ($file instanceof RemoteDocument || $file instanceof ProviderDocument) {
             $mime = $file->mime === null ? null : strtolower(trim((string) strtok($file->mime, ';')));
 
@@ -187,7 +185,6 @@ trait MapsMessages
                 return;
             }
         } else {
-            // An inline file is sent with its type as it is, so that's what's checked...
             $mime = $file->mimeType();
         }
 
@@ -214,18 +211,18 @@ trait MapsMessages
     /**
      * Map a tool result to an OpenAI function call output, with the files the tool returned.
      */
-    protected function mapFunctionCallOutput(ToolResult $toolResult, ?Provider $provider = null): array
+    protected function mapFunctionCallOutput(ToolResult $toolResult, Provider $provider): array
     {
         return [
             'type' => 'function_call_output',
             'call_id' => $toolResult->resultId,
-            'output' => $toolResult->attachments === [] || $provider === null
+            'output' => $toolResult->attachments === []
                 ? $toolResult->text()
                 : $this->mapToolResultParts(
                     $toolResult,
                     fn (string $text): array => ['type' => 'input_text', 'text' => $text],
                     function ($file) use ($provider): array {
-                        $this->ensureToolResultImageType($file, ['image/jpeg', 'image/png', 'image/gif', 'image/webp']);
+                        $this->ensureToolResultImageType($file);
                         $this->ensureToolResultDocumentType($file);
 
                         return $this->mapAttachments(collect([$file]), $provider)[0];

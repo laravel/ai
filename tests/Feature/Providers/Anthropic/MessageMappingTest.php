@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\Enums\Lab;
@@ -907,4 +908,30 @@ test('an image is only sent to anthropic with the exact type anthropic takes, un
         ])],
         ['type' => 'image', 'source' => ['type' => 'url', 'url' => 'https://example.com/chart.png']],
     ]);
+});
+
+test('a file that no longer exists is noted in its tool result rather than failing the request', function (): void {
+    Exceptions::fake();
+    Storage::fake('local');
+    Http::fake([
+        'api.anthropic.com/*' => $this->fakeTextResponse(),
+    ]);
+
+    $history = toolResultWithFilesHistory();
+    $history[2]->toolResults[0]->attachments = [
+        Files\Image::fromPath('/missing/chart.png')->as('chart.png'),
+        Files\Document::fromStorage('reports/deleted.pdf', 'local')->as('deleted.pdf'),
+    ];
+
+    agent('Hi.', $history, [new FileReturningTool('')])->prompt('Thanks', provider: 'anthropic');
+
+    expect(Http::recorded()->first()[0]->data()['messages'][2]['content'][0]['content'])->toBe([[
+        'type' => 'text',
+        'text' => implode("\n", [
+            'Here is the chart.',
+            '(The tool returned the image [chart.png], but it could not be sent to this model.)',
+            '(The tool returned the document [deleted.pdf], but it could not be sent to this model.)',
+        ]),
+    ]]);
+    Exceptions::assertReportedCount(2);
 });

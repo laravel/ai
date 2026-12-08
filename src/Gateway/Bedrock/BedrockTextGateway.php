@@ -823,14 +823,14 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
      *
      * @param  array<ToolResult>  $toolResults
      */
-    protected function buildToolResultConversationMessage(array $toolResults, ?string $model = null): array
+    protected function buildToolResultConversationMessage(array $toolResults): array
     {
         return [
             'role' => 'user',
             'content' => array_map(fn (ToolResult $toolResult): array => [
                 'toolResult' => [
                     'toolUseId' => $toolResult->id,
-                    'content' => $this->mapToolResultContent($toolResult, $model),
+                    'content' => $this->mapToolResultContent($toolResult),
                 ],
             ], $toolResults),
         ];
@@ -959,7 +959,6 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
                     throw new InvalidArgumentException("Bedrock only takes images in tool results for Anthropic Claude and Amazon Nova models, not [{$model}].");
                 }
 
-                // Bedrock doesn't take remote or provider documents, which mapping rejects, so they aren't fetched to find their format...
                 if ($file instanceof Document && ! $file instanceof RemoteDocument && ! $file instanceof ProviderDocument && $this->getDocumentFormat($file) === null) {
                     throw new InvalidArgumentException('Bedrock can\'t take ['.($file->mimeType() ?? 'unknown').'] documents.');
                 }
@@ -971,8 +970,6 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 
     /**
      * Determine whether the given model takes images in tool results, which Bedrock limits to Claude and Nova models.
-     *
-     * An unknown model is assumed to, as before images were checked for.
      */
     protected function takesToolResultImages(?string $model): bool
     {

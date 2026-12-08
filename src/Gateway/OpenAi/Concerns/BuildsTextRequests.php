@@ -56,7 +56,7 @@ trait BuildsTextRequests
     /**
      * Extract the latest tool results for a stateful continuation request.
      */
-    protected function extractToolResultsInput(array $messages, ?Provider $provider = null): array
+    protected function extractToolResultsInput(array $messages, Provider $provider): array
     {
         $lastMessage = end($messages);
 
