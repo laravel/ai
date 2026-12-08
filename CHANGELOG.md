@@ -1,6 +1,18 @@
 # Release Notes
 
-## [Unreleased](https://github.com/laravel/ai/compare/v1.4.3...1.x)
+## [Unreleased](https://github.com/laravel/ai/compare/v1.6.0...1.x)
+
+## [v1.6.0](https://github.com/laravel/ai/compare/v1.4.3...v1.6.0) - 2026-12-08
+
+* Fix Laravel Cloud gateway by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1285
+* [1.x] Send a tool step's thinking back to Ollama by [@medilies](https://github.com/medilies) in https://github.com/laravel/ai/pull/1281
+* [1.x] Let ElevenLabs fetch remote audio for transcription by [@mathcrln](https://github.com/mathcrln) in https://github.com/laravel/ai/pull/1284
+* [1.x] Reject a fake reranking response that is not a ranking by [@pushpak1300](https://github.com/pushpak1300) in https://github.com/laravel/ai/pull/1286
+* [1.x] Number repeated Bedrock document names by [@Hamaad616](https://github.com/Hamaad616) in https://github.com/laravel/ai/pull/1270
+* [1.x] Throw when a stream ends before its finish event by [@Tarek-yagami](https://github.com/Tarek-yagami) in https://github.com/laravel/ai/pull/1279
+* [1.x] Trim the generated conversation title by [@medilies](https://github.com/medilies) in https://github.com/laravel/ai/pull/1287
+* Support audio attachments on the OpenAI-compatible driver by [@bibrokhim](https://github.com/bibrokhim) in https://github.com/laravel/ai/pull/1291
+* Skip PCM wrapping for Gemini audio that is already WAV by [@lazerg](https://github.com/lazerg) in https://github.com/laravel/ai/pull/1290
 
 ## [v1.4.3](https://github.com/laravel/ai/compare/v1.4.2...v1.4.3) - 2026-11-27
 
