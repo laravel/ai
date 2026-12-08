@@ -1,7 +1,7 @@
 <?php
 
-use Laravel\Ai\Attributes\CacheConversation;
 use Laravel\Ai\Attributes\CacheInstructions;
+use Laravel\Ai\Attributes\CacheMessages;
 use Laravel\Ai\Attributes\CacheToolDefinitions;
 use Laravel\Ai\Gateway\TextGenerationLoop;
 use Laravel\Ai\Gateway\TextGenerationOptions;
@@ -78,9 +78,9 @@ test('the tools target is a no-op when the request carries no tool config', func
     expect($parameters)->not->toHaveKey('toolConfig');
 });
 
-test('cache conversation attribute appends a cache point after the last message', function (): void {
+test('cache messages attribute appends a cache point after the last message', function (): void {
     $parameters = $this->capturedConverseParameters(
-        TextGenerationOptions::forAgent(new #[CacheConversation] class extends PromptCacheAgent {}),
+        TextGenerationOptions::forAgent(new #[CacheMessages] class extends PromptCacheAgent {}),
         messages: [new UserMessage('Hi'), new AssistantMessage('Hello'), new UserMessage('How are you?')],
     );
 
@@ -91,9 +91,9 @@ test('cache conversation attribute appends a cache point after the last message'
         ]);
 });
 
-test('the conversation cache point uses its own ttl', function (): void {
+test('the messages cache point uses its own ttl', function (): void {
     $parameters = $this->capturedConverseParameters(
-        TextGenerationOptions::forAgent(new #[CacheInstructions('1h')] #[CacheConversation('5m')] class extends PromptCacheAgent {}),
+        TextGenerationOptions::forAgent(new #[CacheInstructions('1h')] #[CacheMessages('5m')] class extends PromptCacheAgent {}),
         messages: [new UserMessage('Hi')],
     );
 
@@ -103,14 +103,36 @@ test('the conversation cache point uses its own ttl', function (): void {
     ]);
 });
 
-test('a one-hour conversation cache requires earlier caches to use the same ttl', function (): void {
+test('a one-hour messages cache requires earlier caches to use the same ttl', function (PromptCacheAgent $agent): void {
     $this->capturedConverseParameters(
-        TextGenerationOptions::forAgent(new #[CacheInstructions('5m')] #[CacheConversation('1h')] class extends PromptCacheAgent {}),
+        TextGenerationOptions::forAgent($agent),
+        [new FixedNumberGenerator],
         messages: [new UserMessage('Hi')],
     );
-})->throws(InvalidArgumentException::class);
+})->with([
+    'instructions' => fn () => new #[CacheInstructions('5m')] #[CacheMessages('1h')] class extends PromptCacheAgent {},
+    'tool definitions' => fn () => new #[CacheToolDefinitions('5m')] #[CacheMessages('1h')] class extends PromptCacheAgent {},
+])->throws(InvalidArgumentException::class, 'A one-hour messages cache requires the instructions and tool definitions caches to also use a one-hour TTL.');
 
-test('an agent without the conversation attribute adds no message cache point', function (): void {
+test('a one-hour messages cache is not validated when automatic caching replaces it', function (): void {
+    $parameters = $this->capturedConverseParameters(
+        TextGenerationOptions::forAgent(new #[CacheInstructions('5m')] #[CacheMessages('1h')] class(options: ['additionalModelRequestFields' => ['cache_control' => ['type' => 'ephemeral']]]) extends PromptCacheAgent {}),
+        messages: [new UserMessage('Hi')],
+    );
+
+    expect(end($parameters['messages'])['content'])->toBe([['text' => 'Hi']]);
+});
+
+test('no cache point is added to a last message without content', function (): void {
+    $parameters = $this->capturedConverseParameters(
+        TextGenerationOptions::forAgent(new #[CacheMessages] class extends PromptCacheAgent {}),
+        messages: [new UserMessage('Hi'), new AssistantMessage('')],
+    );
+
+    expect(end($parameters['messages'])['content'])->toBe([]);
+});
+
+test('an agent without the messages attribute adds no message cache point', function (): void {
     $parameters = $this->capturedConverseParameters(
         TextGenerationOptions::forAgent(new #[CacheInstructions] class extends PromptCacheAgent {}),
         messages: [new UserMessage('Hi')],
@@ -119,7 +141,7 @@ test('an agent without the conversation attribute adds no message cache point', 
     expect(end($parameters['messages'])['content'])->toBe([['text' => 'Hi']]);
 });
 
-test('the conversation cache point moves to the last message on every step', function (): void {
+test('the messages cache point moves to the last message on every step', function (): void {
     $requests = [];
 
     $client = $this->fakeBedrockConverseSequence([
@@ -141,7 +163,7 @@ test('the conversation cache point moves to the last message on every step', fun
         null,
         messages: [new UserMessage('Generate a number')],
         tools: [new FixedNumberGenerator],
-        options: TextGenerationOptions::forAgent(new #[CacheConversation] class extends PromptCacheAgent {}),
+        options: TextGenerationOptions::forAgent(new #[CacheMessages] class extends PromptCacheAgent {}),
     );
 
     $cachedMessages = fn (array $request): array => array_keys(array_filter(
@@ -155,9 +177,9 @@ test('the conversation cache point moves to the last message on every step', fun
         ->and(end($requests[1]['messages'])['content'][0])->toHaveKey('toolResult');
 });
 
-test('automatic caching through provider options replaces the conversation cache point', function (): void {
+test('automatic caching through provider options replaces the messages cache point', function (): void {
     $parameters = $this->capturedConverseParameters(
-        TextGenerationOptions::forAgent(new #[CacheConversation] class(options: ['additionalModelRequestFields' => ['cache_control' => ['type' => 'ephemeral']]]) extends PromptCacheAgent {}),
+        TextGenerationOptions::forAgent(new #[CacheMessages] class(options: ['additionalModelRequestFields' => ['cache_control' => ['type' => 'ephemeral']]]) extends PromptCacheAgent {}),
         messages: [new UserMessage('Hi')],
     );
 

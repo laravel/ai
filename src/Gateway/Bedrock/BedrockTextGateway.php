@@ -8,8 +8,8 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
-use Laravel\Ai\Attributes\CacheConversation;
 use Laravel\Ai\Attributes\CacheInstructions;
+use Laravel\Ai\Attributes\CacheMessages;
 use Laravel\Ai\Attributes\CacheToolDefinitions;
 use Laravel\Ai\Concerns\JoinsReasoning;
 use Laravel\Ai\Contracts\Gateway\EmbeddingGateway;
@@ -734,7 +734,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
             $parameters['system'][] = ['text' => $this->jsonInstruction($jsonSchema)];
         }
 
-        $this->ensureValidPromptCacheOrder($options);
+        $this->ensureValidPromptCacheOrder($parameters, $options);
 
         if (isset($parameters['system']) && $options?->cacheInstructions instanceof CacheInstructions) {
             $parameters['system'][] = $this->cachePoint($options->cacheInstructions->ttl);
@@ -744,9 +744,8 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
             $parameters['toolConfig']['tools'][] = $this->cachePoint($options->cacheToolDefinitions->ttl);
         }
 
-        if ($options?->cacheConversation instanceof CacheConversation
-            && ! isset($parameters['additionalModelRequestFields']['cache_control'])) {
-            $parameters['messages'] = $this->withConversationCachePoint($parameters['messages'], $options->cacheConversation->ttl);
+        if (($cacheMessages = $this->messagesCache($parameters, $options)) instanceof CacheMessages) {
+            $parameters['messages'] = $this->withMessagesCachePoint($parameters['messages'], $cacheMessages->ttl);
         }
 
         return $parameters;
@@ -755,20 +754,36 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
     /**
      * Ensure longer-lived cache points precede shorter-lived cache points.
      */
-    protected function ensureValidPromptCacheOrder(?TextGenerationOptions $options): void
+    protected function ensureValidPromptCacheOrder(array $parameters, ?TextGenerationOptions $options): void
     {
-        if ($options?->cacheConversation?->ttl === '1h'
-            && collect([$options->cacheInstructions, $options->cacheToolDefinitions])
-                ->filter()
-                ->contains(fn (CacheInstructions|CacheToolDefinitions $cache): bool => $cache->ttl !== '1h')) {
-            throw new InvalidArgumentException('A one-hour conversation cache requires the instructions and tool definitions caches to also use a one-hour TTL.');
-        }
-
         if ($options?->cacheInstructions?->ttl === '1h'
             && $options->cacheToolDefinitions instanceof CacheToolDefinitions
             && $options->cacheToolDefinitions->ttl !== '1h') {
             throw new InvalidArgumentException('A one-hour instructions cache requires the tool definitions cache to also use a one-hour TTL.');
         }
+
+        if ($this->messagesCache($parameters, $options)?->ttl === '1h' && $this->hasShortLivedCachePoint($options)) {
+            throw new InvalidArgumentException('A one-hour messages cache requires the instructions and tool definitions caches to also use a one-hour TTL.');
+        }
+    }
+
+    /**
+     * Determine if the instructions or tool definitions cache uses a TTL shorter than one hour.
+     */
+    protected function hasShortLivedCachePoint(?TextGenerationOptions $options): bool
+    {
+        return ($options?->cacheInstructions instanceof CacheInstructions && $options->cacheInstructions->ttl !== '1h')
+            || ($options?->cacheToolDefinitions instanceof CacheToolDefinitions && $options->cacheToolDefinitions->ttl !== '1h');
+    }
+
+    /**
+     * Get the messages cache, unless automatic caching through provider options replaces it.
+     */
+    protected function messagesCache(array $parameters, ?TextGenerationOptions $options): ?CacheMessages
+    {
+        return isset($parameters['additionalModelRequestFields']['cache_control'])
+            ? null
+            : $options?->cacheMessages;
     }
 
     /**
@@ -777,7 +792,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
      * @param  array<int, array<string, mixed>>  $messages
      * @return array<int, array<string, mixed>>
      */
-    protected function withConversationCachePoint(array $messages, ?string $ttl): array
+    protected function withMessagesCachePoint(array $messages, ?string $ttl): array
     {
         $last = array_key_last($messages);
 

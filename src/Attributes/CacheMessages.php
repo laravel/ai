@@ -5,7 +5,7 @@ namespace Laravel\Ai\Attributes;
 use Attribute;
 
 #[Attribute(Attribute::TARGET_CLASS)]
-class CacheConversation
+class CacheMessages
 {
     public function __construct(public ?string $ttl = null)
     {

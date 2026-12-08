@@ -4,8 +4,8 @@ namespace Laravel\Ai\Gateway\Anthropic\Concerns;
 
 use Illuminate\Support\Arr;
 use InvalidArgumentException;
-use Laravel\Ai\Attributes\CacheConversation;
 use Laravel\Ai\Attributes\CacheInstructions;
+use Laravel\Ai\Attributes\CacheMessages;
 use Laravel\Ai\Attributes\CacheToolDefinitions;
 use Laravel\Ai\Gateway\Anthropic\AnthropicSchemaSanitizer;
 use Laravel\Ai\Gateway\StepContext;
@@ -128,11 +128,11 @@ trait BuildsTextRequests
      */
     protected function applyPromptCacheBreakpoints(array $body, ?TextGenerationOptions $options): array
     {
-        if ($options?->cacheConversation instanceof CacheConversation) {
-            $body['cache_control'] ??= $this->cacheControl($options->cacheConversation->ttl);
-        }
-
         $this->ensureValidPromptCacheOrder($body, $options);
+
+        if (($cacheMessages = $this->messagesCache($body, $options)) instanceof CacheMessages) {
+            $body['cache_control'] = $this->cacheControl($cacheMessages->ttl);
+        }
 
         if (isset($body['system']) && $options?->cacheInstructions instanceof CacheInstructions) {
             $system = is_string($body['system'])
@@ -164,11 +164,34 @@ trait BuildsTextRequests
             throw new InvalidArgumentException('A one-hour instructions cache requires the tool definitions cache to also use a one-hour TTL.');
         }
 
-        if (($body['cache_control']['ttl'] ?? null) === '1h'
-            && (($options?->cacheInstructions instanceof CacheInstructions && $options->cacheInstructions->ttl !== '1h')
-                || ($options?->cacheToolDefinitions instanceof CacheToolDefinitions && $options->cacheToolDefinitions->ttl !== '1h'))) {
+        if (! $this->hasShortLivedCacheBreakpoint($options)) {
+            return;
+        }
+
+        if ($this->messagesCache($body, $options)?->ttl === '1h') {
+            throw new InvalidArgumentException('A one-hour messages cache requires the instructions and tool definitions caches to also use a one-hour TTL.');
+        }
+
+        if (($body['cache_control']['ttl'] ?? null) === '1h') {
             throw new InvalidArgumentException('A one-hour automatic cache requires all explicit cache breakpoints to also use a one-hour TTL.');
         }
+    }
+
+    /**
+     * Determine if the instructions or tool definitions cache uses a TTL shorter than one hour.
+     */
+    protected function hasShortLivedCacheBreakpoint(?TextGenerationOptions $options): bool
+    {
+        return ($options?->cacheInstructions instanceof CacheInstructions && $options->cacheInstructions->ttl !== '1h')
+            || ($options?->cacheToolDefinitions instanceof CacheToolDefinitions && $options->cacheToolDefinitions->ttl !== '1h');
+    }
+
+    /**
+     * Get the messages cache, unless a top-level cache control from provider options replaces it.
+     */
+    protected function messagesCache(array $body, ?TextGenerationOptions $options): ?CacheMessages
+    {
+        return isset($body['cache_control']) ? null : $options?->cacheMessages;
     }
 
     /**
