@@ -1,6 +1,8 @@
 <?php
 
 use Illuminate\Support\Facades\DB;
+use Laravel\Ai\Contracts\ConversationStore;
+use Laravel\Ai\Storage\DatabaseConversationStore;
 use Tests\Fixtures\Agents\RememberingAssistantAgent;
 
 test('a remembered turn reports the rows it wrote', function (): void {
@@ -50,4 +52,36 @@ test('a turn that stores nothing reports no ids', function (): void {
     expect($response->conversationId)->toBeNull()
         ->and($response->userMessageId)->toBeNull()
         ->and($response->assistantMessageId)->toBeNull();
+});
+
+test('a store can choose the ids of the conversations and messages it creates', function (): void {
+    app()->instance(ConversationStore::class, new class extends DatabaseConversationStore
+    {
+        protected int $next = 0;
+
+        public function newConversationId(): string
+        {
+            return 'conversation-'.++$this->next;
+        }
+
+        protected function newMessageId(): string
+        {
+            return 'message-'.++$this->next;
+        }
+    });
+
+    RememberingAssistantAgent::fake(['Hello world']);
+
+    $participant = new class
+    {
+        public int $id = 1;
+    };
+
+    $response = (new RememberingAssistantAgent)->forUser($participant)->prompt('Hi');
+
+    expect($response->conversationId)->toBe('conversation-1')
+        ->and($response->userMessageId)->toBe('message-2')
+        ->and($response->assistantMessageId)->toBe('message-3')
+        ->and(DB::table('agent_conversation_messages')->where('conversation_id', 'conversation-1')->orderBy('id')->pluck('id')->all())
+        ->toBe(['message-2', 'message-3']);
 });
