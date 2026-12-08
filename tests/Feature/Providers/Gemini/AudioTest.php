@@ -22,7 +22,7 @@ function fakeGeminiAudioResponse(string $pcm = "\x00\x00", array $usage = [], ar
             'content' => [array_merge([
                 'type' => 'audio',
                 'data' => base64_encode($pcm),
-                'mime_type' => 'audio/pcm',
+                'mime_type' => 'audio/l16',
             ], $extra)],
         ]],
         'usage' => $usage ?: null,
@@ -97,7 +97,7 @@ test('audio response that is already wav is returned unchanged', function (): vo
         'generativelanguage.googleapis.com/*' => fakeGeminiAudioResponse($wav, extra: ['mime_type' => 'audio/wav']),
     ]);
 
-    $response = Audio::of('Hello world')->generate(provider: 'gemini', model: 'gemini-3.1-flash-tts-preview');
+    $response = Audio::of('Hello world')->generate(provider: 'gemini', model: 'gemini-3.8-flash-lite-tts');
 
     expect($response->mimeType())->toBe('audio/wav')
         ->and($response->content())->toBe($wav);
