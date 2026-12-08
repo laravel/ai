@@ -7,6 +7,7 @@ use Illuminate\Support\Str;
 use Laravel\Ai\Concerns\RemembersConversations as RemembersConversationsTrait;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\ConversationStore;
+use Laravel\Ai\Contracts\GeneratesConversationIds;
 use Laravel\Ai\Contracts\Providers\TextProvider;
 use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Ai\Messages\UserMessage;
@@ -44,7 +45,7 @@ class RememberConversation
         $agent = $prompt->agent;
 
         $pendingConversationId = $agent->currentConversation() === null
-            ? (string) Str::uuid7()
+            ? $this->newConversationId()
             : null;
 
         try {
@@ -139,6 +140,16 @@ class RememberConversation
             $response,
             $exception,
         );
+    }
+
+    /**
+     * Generate the ID for a new conversation, letting the store choose it when it can.
+     */
+    protected function newConversationId(): string
+    {
+        return $this->store instanceof GeneratesConversationIds
+            ? $this->store->newConversationId()
+            : (string) Str::uuid7();
     }
 
     /**

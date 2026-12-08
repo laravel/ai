@@ -13,6 +13,7 @@ use InvalidArgumentException;
 use Laravel\Ai\Approvals\PendingApproval;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\ConversationStore;
+use Laravel\Ai\Contracts\GeneratesConversationIds;
 use Laravel\Ai\Contracts\PaginatesConversations;
 use Laravel\Ai\Contracts\ResolvesPendingApprovals;
 use Laravel\Ai\Contracts\VerifiesConversationOwnership;
@@ -32,7 +33,7 @@ use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Responses\Data\ToolResult;
 use Throwable;
 
-class DatabaseConversationStore implements ConversationStore, PaginatesConversations, ResolvesPendingApprovals, VerifiesConversationOwnership
+class DatabaseConversationStore implements ConversationStore, GeneratesConversationIds, PaginatesConversations, ResolvesPendingApprovals, VerifiesConversationOwnership
 {
     /**
      * Create a new conversation store instance.
@@ -72,11 +73,27 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
     }
 
     /**
+     * Generate the ID for a new conversation.
+     */
+    public function newConversationId(): string
+    {
+        return (string) Str::uuid7();
+    }
+
+    /**
+     * Generate the ID for a new message.
+     */
+    protected function newMessageId(): string
+    {
+        return (string) Str::uuid7();
+    }
+
+    /**
      * Store a new conversation and return its ID.
      */
     public function storeConversation(?string $participantType, string|int|null $participantId, string $title, ?string $id = null): string
     {
-        $conversationId = $id ?? (string) Str::uuid7();
+        $conversationId = $id ?? $this->newConversationId();
 
         $this->table($this->conversationsTable())->insert([
             'id' => $conversationId,
@@ -97,7 +114,7 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
      */
     public function storeUserMessage(string $conversationId, ?string $participantType, string|int|null $participantId, string $agent, UserMessage $message): string
     {
-        $messageId = (string) Str::uuid7();
+        $messageId = $this->newMessageId();
 
         $now = now();
 
@@ -126,7 +143,7 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
             return $this->resumePausedRow($conversationId, $paused, $prompt, $response, $exception);
         }
 
-        $messageId = (string) Str::uuid7();
+        $messageId = $this->newMessageId();
 
         $now = now();
 
