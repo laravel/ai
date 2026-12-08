@@ -1,7 +1,10 @@
 <?php
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Laravel\Ai\Contracts\ConversationStore;
 use Tests\Fixtures\Agents\RememberingAssistantAgent;
+use Tests\Fixtures\ConversationStores\UlidConversationStore;
 
 test('a remembered turn reports the rows it wrote', function (): void {
     RememberingAssistantAgent::fake(['Hello world']);
@@ -50,4 +53,39 @@ test('a turn that stores nothing reports no ids', function (): void {
     expect($response->conversationId)->toBeNull()
         ->and($response->userMessageId)->toBeNull()
         ->and($response->assistantMessageId)->toBeNull();
+});
+
+test('a store can choose the ids of the conversations and messages it creates', function (): void {
+    app()->instance(ConversationStore::class, new UlidConversationStore);
+
+    RememberingAssistantAgent::fake(['Hello world']);
+
+    $participant = new class
+    {
+        public int $id = 1;
+    };
+
+    $response = (new RememberingAssistantAgent)->forUser($participant)->prompt('Hi');
+
+    expect(Str::isUlid($response->conversationId))->toBeTrue()
+        ->and(Str::isUlid($response->userMessageId))->toBeTrue()
+        ->and(Str::isUlid($response->assistantMessageId))->toBeTrue();
+});
+
+test('a streamed turn reports the conversation id its store chose', function (): void {
+    app()->instance(ConversationStore::class, new UlidConversationStore);
+
+    RememberingAssistantAgent::fake(['Hello world']);
+
+    $participant = new class
+    {
+        public int $id = 1;
+    };
+
+    $response = (new RememberingAssistantAgent)->forUser($participant)->stream('Hi');
+
+    iterator_to_array($response, false);
+
+    expect(Str::isUlid($response->conversationId))->toBeTrue()
+        ->and(DB::table('agent_conversations')->pluck('id')->all())->toBe([$response->conversationId]);
 });
