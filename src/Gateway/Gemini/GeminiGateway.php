@@ -262,8 +262,12 @@ class GeminiGateway implements Gateway, StepTextGateway
             throw new RuntimeException('Gemini returned invalid audio data.');
         }
 
+        $wav = in_array($audio['mime_type'] ?? null, ['audio/wav', 'audio/x-wav', 'audio/wave'], true)
+            ? $pcm
+            : $this->pcmToWav($pcm, $audio['sample_rate'] ?? 24000, $audio['channels'] ?? 1);
+
         return new AudioResponse(
-            base64_encode($this->pcmToWav($pcm, $audio['sample_rate'] ?? 24000, $audio['channels'] ?? 1)),
+            base64_encode($wav),
             $this->extractUsage($data),
             new Meta($provider->name(), $model),
             'audio/wav',
