@@ -4,6 +4,12 @@ namespace Laravel\Ai\Gateway\Gemini\Concerns;
 
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
+use Laravel\Ai\Files\Document;
+use Laravel\Ai\Files\Image;
+use Laravel\Ai\Files\ProviderDocument;
+use Laravel\Ai\Files\ProviderImage;
+use Laravel\Ai\Gateway\Concerns\MapsToolResultAttachments;
 use Laravel\Ai\Gateway\StepContext;
 use Laravel\Ai\Gateway\TextGenerationOptions;
 use Laravel\Ai\Messages\ToolResultMessage;
@@ -14,6 +20,8 @@ use Laravel\Ai\ToolChoice;
 
 trait BuildsTextRequests
 {
+    use MapsToolResultAttachments;
+
     /**
      * The request keys Gemini expects beside the generation config rather than within it.
      *
@@ -43,7 +51,7 @@ trait BuildsTextRequests
         }
 
         return [
-            ...$this->assembleRequestBody($model, $this->extractToolResultsInput($messages), $instructions, $tools, $schema, $options, $provider),
+            ...$this->assembleRequestBody($model, $this->extractToolResultsInput($messages, $model), $instructions, $tools, $schema, $options, $provider),
             'previous_interaction_id' => $previousInteractionId,
         ];
     }
@@ -51,12 +59,12 @@ trait BuildsTextRequests
     /**
      * Extract function result steps from the trailing tool result message for a continuation request.
      */
-    protected function extractToolResultsInput(array $messages): array
+    protected function extractToolResultsInput(array $messages, string $model): array
     {
         $lastMessage = end($messages);
 
         return $lastMessage instanceof ToolResultMessage
-            ? $this->buildFunctionResultSteps($lastMessage->toolResults->all())
+            ? $this->buildFunctionResultSteps($lastMessage->toolResults->all(), $model)
             : [];
     }
 
@@ -80,7 +88,7 @@ trait BuildsTextRequests
         ?array $schema,
         ?TextGenerationOptions $options,
     ): array {
-        $input = $this->mapMessagesToInput($messages);
+        $input = $this->mapMessagesToInput($messages, $model);
 
         return $this->assembleRequestBody($model, $input, $instructions, $tools, $schema, $options, $provider);
     }
@@ -164,14 +172,81 @@ trait BuildsTextRequests
      *
      * @param  array<ToolResult>  $toolResults
      */
-    protected function buildFunctionResultSteps(array $toolResults): array
+    protected function buildFunctionResultSteps(array $toolResults, string $model): array
     {
         return array_values(array_map(fn ($result): array => array_filter([
             'type' => 'function_result',
             'name' => $result->name,
             'call_id' => $result->id,
-            'result' => [['type' => 'text', 'text' => $result->text()]],
+            'result' => $result->attachments === [] || ! $this->takesFunctionResultFiles($model)
+                ? [['type' => 'text', 'text' => $result->text()]]
+                : $this->mapToolResultParts(
+                    $result,
+                    fn (string $text): array => ['type' => 'text', 'text' => $text],
+                    $this->mapFunctionResultAttachment(...),
+                ),
         ], fn ($value): bool => $value !== null), $toolResults));
+    }
+
+    /**
+     * Determine whether the given model takes files in function results, which Gemini limits to Gemini 3 and later.
+     */
+    protected function takesFunctionResultFiles(string $model): bool
+    {
+        return preg_match('/gemini-[12][.-]/', $model) !== 1;
+    }
+
+    /**
+     * Map a file a tool returned to a Gemini function result content block, sending a plain text document as text.
+     */
+    protected function mapFunctionResultAttachment(Image|Document $file): array
+    {
+        if ($file instanceof ProviderImage || $file instanceof ProviderDocument) {
+            return $this->mapAttachment($file);
+        }
+
+        $mime = $file->mimeType();
+        $type = strtolower(trim((string) strtok((string) $mime, ';')));
+
+        if ($file instanceof Document && str_starts_with($type, 'text/') && $type !== 'text/csv') {
+            $content = $file->content();
+
+            if (! mb_check_encoding($content, 'UTF-8')) {
+                throw new InvalidArgumentException('Gemini function results only take text documents encoded as UTF-8.');
+            }
+
+            return ['type' => 'text', 'text' => $content];
+        }
+
+        if ($file instanceof Image && ! in_array($mime, ['image/png', 'image/jpeg', 'image/webp'], true)) {
+            throw new InvalidArgumentException('Gemini function results can\'t include ['.($mime ?? 'unknown').'] images.');
+        }
+
+        if ($file instanceof Document && ! $this->isFunctionResultDocumentType($mime)) {
+            throw new InvalidArgumentException('Gemini function results can\'t include ['.($mime ?? 'unknown').'] documents.');
+        }
+
+        return $this->mapAttachment($file);
+    }
+
+    /**
+     * Determine whether Gemini function results take documents of the given type: PDFs, CSV, and office documents.
+     */
+    protected function isFunctionResultDocumentType(?string $mime): bool
+    {
+        if ($mime === null || str_contains($mime, ';')) {
+            return false;
+        }
+
+        return in_array($mime, [
+            'application/pdf',
+            'text/csv',
+            'application/msword',
+            'application/vnd.ms-excel',
+            'application/vnd.ms-powerpoint',
+        ], true)
+            || str_starts_with($mime, 'application/vnd.openxmlformats-officedocument.')
+            || str_starts_with($mime, 'application/vnd.oasis.opendocument.');
     }
 
     /**
