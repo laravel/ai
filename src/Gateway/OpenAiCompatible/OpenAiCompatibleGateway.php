@@ -145,6 +145,14 @@ class OpenAiCompatibleGateway implements EmbeddingGateway, StepTextGateway, Tran
     }
 
     /**
+     * Determine if the provider honors the "strict" flag on function definitions.
+     */
+    protected function supportsStrictTools(Provider $provider): bool
+    {
+        return (bool) ($provider->additionalConfiguration()['strict_tools'] ?? false);
+    }
+
+    /**
      * Get the stream options sent with a streaming Chat Completions request.
      */
     protected function streamOptions(Provider $provider): ?array
