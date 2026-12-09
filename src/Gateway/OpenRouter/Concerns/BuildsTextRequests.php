@@ -3,7 +3,9 @@
 namespace Laravel\Ai\Gateway\OpenRouter\Concerns;
 
 use Illuminate\Support\Arr;
+use InvalidArgumentException;
 use Laravel\Ai\Attributes\CacheInstructions;
+use Laravel\Ai\Attributes\CacheMessages;
 use Laravel\Ai\Attributes\Strict;
 use Laravel\Ai\Gateway\StepContext;
 use Laravel\Ai\Gateway\TextGenerationOptions;
@@ -80,10 +82,16 @@ trait BuildsTextRequests
     }
 
     /**
-     * Stamp the requested instructions cache breakpoint onto the system message.
+     * Stamp the requested cache breakpoints onto the final request body.
      */
     protected function applyPromptCacheBreakpoints(array $body, ?TextGenerationOptions $options): array
     {
+        $this->ensureValidPromptCacheOrder($body, $options);
+
+        if (($cacheMessages = $this->messagesCache($body, $options)) instanceof CacheMessages) {
+            $body['cache_control'] = $this->cacheControl($cacheMessages->ttl);
+        }
+
         if (! $options?->cacheInstructions instanceof CacheInstructions
             || ($body['messages'][0]['role'] ?? null) !== 'system') {
             return $body;
@@ -95,14 +103,41 @@ trait BuildsTextRequests
             ? [['type' => 'text', 'text' => $content]]
             : $content;
 
-        $content[array_key_last($content)]['cache_control'] = array_filter([
-            'type' => 'ephemeral',
-            'ttl' => $options->cacheInstructions->ttl,
-        ]);
+        $content[array_key_last($content)]['cache_control'] = $this->cacheControl($options->cacheInstructions->ttl);
 
         $body['messages'][0]['content'] = $content;
 
         return $body;
+    }
+
+    /**
+     * Ensure longer-lived cache breakpoints precede shorter-lived breakpoints.
+     */
+    protected function ensureValidPromptCacheOrder(array $body, ?TextGenerationOptions $options): void
+    {
+        if ($this->messagesCache($body, $options)?->ttl === '1h'
+            && $options->cacheInstructions instanceof CacheInstructions
+            && $options->cacheInstructions->ttl !== '1h') {
+            throw new InvalidArgumentException('A one-hour messages cache requires the instructions cache to also use a one-hour TTL.');
+        }
+    }
+
+    /**
+     * Get the messages cache, unless a top-level cache control from provider options replaces it.
+     */
+    protected function messagesCache(array $body, ?TextGenerationOptions $options): ?CacheMessages
+    {
+        return isset($body['cache_control']) ? null : $options?->cacheMessages;
+    }
+
+    /**
+     * Build the cache control block for the given TTL.
+     *
+     * @return array<string, string>
+     */
+    protected function cacheControl(?string $ttl): array
+    {
+        return array_filter(['type' => 'ephemeral', 'ttl' => $ttl]);
     }
 
     /**

@@ -3,6 +3,7 @@
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Attributes\CacheInstructions;
+use Laravel\Ai\Attributes\CacheMessages;
 use Laravel\Ai\Attributes\CacheToolDefinitions;
 use Tests\Fixtures\Agents\AnthropicToolSearchAgent;
 use Tests\Fixtures\Agents\PromptCacheAgent;
@@ -169,4 +170,31 @@ test('the streaming path stamps the same breakpoints', function (): void {
         return isset($body['system'][0]['cache_control'])
             && Arr::last($body['tools'])['cache_control'] === ['type' => 'ephemeral'];
     });
+});
+
+test('cache messages attribute enables automatic caching', function (): void {
+    (new #[CacheInstructions('1h')] #[CacheMessages('5m')] class extends PromptCacheAgent {})->prompt('Hi', provider: 'anthropic');
+
+    Http::assertSent(function ($request): bool {
+        $body = $request->data();
+
+        return $body['cache_control'] === ['type' => 'ephemeral', 'ttl' => '5m']
+            && $body['system'][0]['cache_control'] === ['type' => 'ephemeral', 'ttl' => '1h'];
+    });
+});
+
+test('an automatic cache from provider options takes precedence over the messages attribute', function (): void {
+    (new #[CacheMessages('1h')] class(options: ['cache_control' => ['type' => 'ephemeral']]) extends PromptCacheAgent {})->prompt('Hi', provider: 'anthropic');
+
+    Http::assertSent(fn ($request): bool => $request->data()['cache_control'] === ['type' => 'ephemeral']);
+});
+
+test('a one-hour messages cache requires explicit breakpoints to use the same ttl', function (): void {
+    (new #[CacheToolDefinitions('5m')] #[CacheMessages('1h')] class extends PromptCacheAgent {})->prompt('Hi', provider: 'anthropic');
+})->throws(InvalidArgumentException::class, 'A one-hour messages cache requires the instructions and tool definitions caches to also use a one-hour TTL.');
+
+test('a one-hour messages cache is not validated when provider options replace it', function (): void {
+    (new #[CacheInstructions('5m')] #[CacheMessages('1h')] class(options: ['cache_control' => ['type' => 'ephemeral']]) extends PromptCacheAgent {})->prompt('Hi', provider: 'anthropic');
+
+    Http::assertSent(fn ($request): bool => $request->data()['cache_control'] === ['type' => 'ephemeral']);
 });

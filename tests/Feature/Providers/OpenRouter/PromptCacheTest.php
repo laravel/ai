@@ -3,6 +3,7 @@
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Attributes\CacheInstructions;
+use Laravel\Ai\Attributes\CacheMessages;
 use Tests\Fixtures\Agents\PromptCacheAgent;
 
 beforeEach(function (): void {
@@ -58,3 +59,24 @@ test('the breakpoint survives provider options that override the messages', func
             && $system[1]['cache_control'] === ['type' => 'ephemeral'];
     });
 });
+
+test('cache messages attribute enables automatic caching', function (): void {
+    (new #[CacheInstructions('1h')] #[CacheMessages('5m')] class(withTools: false) extends PromptCacheAgent {})->prompt('Hi', provider: 'openrouter');
+
+    Http::assertSent(function (Request $request): bool {
+        $body = $request->data();
+
+        return $body['cache_control'] === ['type' => 'ephemeral', 'ttl' => '5m']
+            && $body['messages'][0]['content'][0]['cache_control'] === ['type' => 'ephemeral', 'ttl' => '1h'];
+    });
+});
+
+test('an automatic cache from provider options takes precedence over the messages attribute', function (): void {
+    (new #[CacheInstructions('5m')] #[CacheMessages('1h')] class(withTools: false, options: ['cache_control' => ['type' => 'ephemeral']]) extends PromptCacheAgent {})->prompt('Hi', provider: 'openrouter');
+
+    Http::assertSent(fn (Request $request): bool => $request->data()['cache_control'] === ['type' => 'ephemeral']);
+});
+
+test('a one-hour messages cache requires the instructions cache to use the same ttl', function (): void {
+    (new #[CacheInstructions('5m')] #[CacheMessages('1h')] class(withTools: false) extends PromptCacheAgent {})->prompt('Hi', provider: 'openrouter');
+})->throws(InvalidArgumentException::class, 'A one-hour messages cache requires the instructions cache to also use a one-hour TTL.');
