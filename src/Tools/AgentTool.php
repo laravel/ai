@@ -4,14 +4,18 @@ namespace Laravel\Ai\Tools;
 
 use Generator;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Support\Collection;
 use Laravel\Ai\Approvals\Approval;
+use Laravel\Ai\Approvals\PendingApproval;
 use Laravel\Ai\Concerns\InteractsWithApprovals;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\Approvable;
 use Laravel\Ai\Contracts\CanActAsTool;
 use Laravel\Ai\Contracts\HasStructuredOutput;
 use Laravel\Ai\Contracts\Tool;
+use Laravel\Ai\Exceptions\ApprovalNotResumableException;
 use Laravel\Ai\Streaming\Events\StreamEvent;
+use Laravel\Ai\Streaming\Events\ToolApprovalRequest;
 use Stringable;
 
 class AgentTool implements Approvable, Tool
@@ -48,16 +52,24 @@ class AgentTool implements Approvable, Tool
 
     /**
      * Execute the tool.
+     *
+     * @throws ApprovalNotResumableException if the sub-agent pauses to request tool approval.
      */
     public function handle(Request $request): string
     {
-        return $this->agent->prompt((string) $request['task'])->text;
+        $response = $this->agent->prompt((string) $request['task']);
+
+        $this->ensureNotAwaitingApproval($response->pendingApprovals);
+
+        return $response->text;
     }
 
     /**
      * Execute the sub-agent and stream its activity.
      *
      * @return Generator<int, StreamEvent, mixed, string>
+     *
+     * @throws ApprovalNotResumableException if the sub-agent pauses to request tool approval.
      */
     public function stream(Request $request): Generator
     {
@@ -69,7 +81,27 @@ class AgentTool implements Approvable, Tool
 
         yield from $stream;
 
+        $this->ensureNotAwaitingApproval(
+            $stream->events->whereInstanceOf(ToolApprovalRequest::class)
+                ->flatMap(fn (ToolApprovalRequest $event) => $event->pendingApprovals)
+                ->values()
+        );
+
         return (string) $stream->text;
+    }
+
+    /**
+     * Throw when the sub-agent paused for a tool approval, since its parent cannot resume it.
+     *
+     * @param  Collection<int, PendingApproval>  $pendingApprovals
+     *
+     * @throws ApprovalNotResumableException if the sub-agent pauses to request tool approval.
+     */
+    protected function ensureNotAwaitingApproval(Collection $pendingApprovals): void
+    {
+        if ($pendingApprovals->isNotEmpty()) {
+            throw ApprovalNotResumableException::forSubAgent($this->name(), $pendingApprovals);
+        }
     }
 
     /**

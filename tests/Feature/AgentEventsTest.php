@@ -33,6 +33,7 @@ use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Streaming\Events\Error;
 use Laravel\Ai\Streaming\Events\ToolResult as ToolResultEvent;
 use Laravel\Ai\Tools\AgentTool;
+use Tests\Fixtures\Agents\ApprovalDelegatingAgent;
 use Tests\Fixtures\Agents\AssistantAgent;
 use Tests\Fixtures\Agents\DelegatingAgent;
 use Tests\Fixtures\Agents\DelegatingViaCustomToolAgent;
@@ -40,6 +41,7 @@ use Tests\Fixtures\Agents\MiddleManagerAgent;
 use Tests\Fixtures\Agents\MultiStepToolAgent;
 use Tests\Fixtures\Agents\OrchestratorAgent;
 use Tests\Fixtures\Agents\RateLimitedToolAgent;
+use Tests\Fixtures\Agents\RememberingApprovableAgent;
 use Tests\Fixtures\Agents\RememberingAssistantAgent;
 use Tests\Fixtures\Agents\RememberingThrowingApprovableAgent;
 use Tests\Fixtures\Agents\RememberingToolUsingAgent;
@@ -47,6 +49,7 @@ use Tests\Fixtures\Agents\ResearchAgent;
 use Tests\Fixtures\Agents\ToolUsingAgent;
 use Tests\Fixtures\ConversationStores\InMemoryConversationStore;
 use Tests\Fixtures\FakeConversationStore;
+use Tests\Fixtures\Tools\ApprovableNumberGenerator;
 use Tests\Fixtures\Tools\FixedNumberGenerator;
 
 test('a synchronous prompt threads one invocation id through the prompt and its events', function (): void {
@@ -485,6 +488,56 @@ test('a sub agent that throws while streamed as a tool dispatches tool failed an
 
     expect($result->successful)->toBeFalse()
         ->and($result->error)->toBe('The tool call failed: Research failed.');
+});
+
+test('a sub agent that pauses for approval fails its tool call instead of returning an empty result', function (): void {
+    Event::fake();
+    ApprovableNumberGenerator::$invocations = 0;
+
+    ApprovalDelegatingAgent::fake([
+        new ToolCall('call_123', 'RememberingApprovableAgent', ['task' => 'Generate a number']),
+        'The number could not be generated.',
+    ]);
+
+    RememberingApprovableAgent::fake([
+        new ToolCall('toolu_1', 'ApprovableNumberGenerator', []),
+    ]);
+
+    $response = (new ApprovalDelegatingAgent)->prompt('Generate a number');
+
+    $result = $response->steps->first()->toolResults[0];
+
+    Event::assertDispatched(ToolFailed::class, fn (ToolFailed $event): bool => $event->tool instanceof AgentTool);
+    Event::assertNotDispatched(ToolInvoked::class, fn (ToolInvoked $event): bool => $event->tool instanceof AgentTool);
+
+    expect($result->failed)->toBeTrue()
+        ->and($result->result)->toBe('The tool call failed: The [RememberingApprovableAgent] sub-agent paused to request approval for [ApprovableNumberGenerator]. Tool approvals inside a sub-agent cannot be resumed through its parent agent.')
+        ->and($response->hasPendingApprovals())->toBeFalse()
+        ->and(ApprovableNumberGenerator::$invocations)->toBe(0);
+});
+
+test('a sub agent that pauses for approval while streamed fails its tool call', function (): void {
+    Event::fake();
+    ApprovableNumberGenerator::$invocations = 0;
+
+    ApprovalDelegatingAgent::fake([
+        new ToolCall('call_123', 'RememberingApprovableAgent', ['task' => 'Generate a number']),
+        'The number could not be generated.',
+    ]);
+
+    RememberingApprovableAgent::fake([
+        new ToolCall('toolu_1', 'ApprovableNumberGenerator', []),
+    ]);
+
+    $events = iterator_to_array((new ApprovalDelegatingAgent)->stream('Generate a number'), false);
+
+    $result = collect($events)->first(fn ($event): bool => $event instanceof ToolResultEvent && ! $event->preliminary);
+
+    Event::assertDispatched(ToolFailed::class, fn (ToolFailed $event): bool => $event->tool instanceof AgentTool);
+
+    expect($result->successful)->toBeFalse()
+        ->and($result->error)->toBe('The tool call failed: The [RememberingApprovableAgent] sub-agent paused to request approval for [ApprovableNumberGenerator]. Tool approvals inside a sub-agent cannot be resumed through its parent agent.')
+        ->and(ApprovableNumberGenerator::$invocations)->toBe(0);
 });
 
 test('a sub agent that throws after streaming output ends its tool call with a failed result', function (): void {
