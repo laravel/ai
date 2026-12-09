@@ -202,6 +202,7 @@ class CohereGateway implements EmbeddingGateway, RerankingGateway, StepTextGatew
             ],
             $config['headers'] ?? [],
             $timeout,
+            options: $config['http_options'] ?? [],
         );
     }
 }
