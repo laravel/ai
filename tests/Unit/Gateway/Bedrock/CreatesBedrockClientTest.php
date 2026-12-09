@@ -101,6 +101,27 @@ test('configured headers are added before request signing', function (): void {
         ->and($request->getHeaderLine('Authorization'))->toContain('x-session-affinity');
 });
 
+test('configured http options are sent with each command', function (): void {
+    $provider = new BedrockProvider([
+        'access_key_id' => 'test-key',
+        'secret_access_key' => 'test-secret',
+        'region' => 'us-east-1',
+        'http_options' => ['connect_timeout' => 5],
+    ], new Dispatcher);
+
+    $client = bedrockClientTrait()->create($provider);
+    $handler = new MockHandler([new Result]);
+    $client->getHandlerList()->setHandler($handler);
+
+    $client->invokeModel([
+        'modelId' => 'amazon.titan-embed-text-v2:0',
+        'body' => '{}',
+        'contentType' => 'application/json',
+    ]);
+
+    expect($handler->getLastCommand()['@http'])->toBe(['connect_timeout' => 5]);
+});
+
 test('bearer token takes priority over iam credentials', function (): void {
     $config = bedrockClientTrait()->resolve(
         [

@@ -56,6 +56,7 @@ class BedrockProvider extends Provider implements EmbeddingProvider, ImageProvid
             'region' => $this->config['region'] ?? 'us-east-1',
             'use_default_credential_provider' => $this->config['use_default_credential_provider'] ?? true,
             'headers' => $this->config['headers'] ?? [],
+            'http_options' => $this->config['http_options'] ?? [],
             'assume_role' => [
                 'arn' => $this->config['assume_role']['arn'] ?? null,
                 'session_name' => $this->config['assume_role']['session_name'] ?? null,
