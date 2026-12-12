@@ -170,9 +170,13 @@ class Store
             return fn ($s, $f): bool => $s === $this->id && $fileId($f);
         }
 
-        $expectedFileId = str_starts_with($fileId, 'fake_file_') ? $fileId : Files::fakeId($fileId);
+        $expectedFileIds = str_starts_with($fileId, 'fake_file_')
+            ? [$fileId]
+            : [$fileId, Files::fakeId($fileId)];
 
-        return fn ($s, $f): bool => $s === $this->id && $this->fileIdMatches($f, $expectedFileId);
+        return fn ($s, $f): bool => $s === $this->id && array_any(
+            $expectedFileIds, fn (string $expectedFileId): bool => $this->fileIdMatches($f, $expectedFileId),
+        );
     }
 
     /**
