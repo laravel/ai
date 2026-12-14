@@ -98,3 +98,12 @@ test('the finish reason ignores trailing reasoning items', function (array $outp
     ], FinishReason::ToolCalls],
     'message then reasoning' => [[responsesMessage('Hi'), ['type' => 'reasoning', 'status' => 'completed', 'summary' => []]], FinishReason::Stop],
 ]);
+
+test('the finish reason reports tool calls when a message follows a function call', function (): void {
+    $output = [
+        ['type' => 'function_call', 'status' => 'completed', 'name' => 'x', 'arguments' => '{}'],
+        responsesMessage('Let me check.'),
+    ];
+
+    expect($this->parser->extractFinishReason(['status' => 'completed', 'output' => $output]))->toBe(FinishReason::ToolCalls);
+});

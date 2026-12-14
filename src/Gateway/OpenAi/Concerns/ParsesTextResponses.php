@@ -197,7 +197,15 @@ trait ParsesTextResponses
             };
         }
 
-        $lastOutput = (new Collection($data['output'] ?? []))
+        $output = new Collection($data['output'] ?? []);
+
+        if ($output->contains(fn ($item): bool => is_array($item)
+            && ($item['type'] ?? '') === 'function_call'
+            && ($item['status'] ?? $data['status'] ?? '') === 'completed')) {
+            return FinishReason::ToolCalls;
+        }
+
+        $lastOutput = $output
             ->reject(fn ($item): bool => is_array($item) && ($item['type'] ?? '') === 'reasoning')
             ->last() ?? [];
 

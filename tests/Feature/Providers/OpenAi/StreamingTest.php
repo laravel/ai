@@ -163,6 +163,43 @@ test('streaming handles tool calls', function (): void {
         ->and($streamEnd->usage->outputTokens)->toBe(15);
 });
 
+test('streaming runs tool calls that other output items follow', function (array $trailingItem): void {
+    Http::fake([
+        'api.openai.com/*' => Http::sequence([
+            Http::response(
+                body: $this->ssePayload([
+                    $this->responseCreated(),
+                    $this->outputItemAdded('fc_1', 'call_1', 'FixedNumberGenerator'),
+                    $this->functionCallArgumentsDone('fc_1', '{}'),
+                    $this->responseCompleted(10, 5, output: [
+                        ['type' => 'function_call', 'status' => 'completed', 'id' => 'fc_1', 'call_id' => 'call_1', 'name' => 'FixedNumberGenerator', 'arguments' => '{}'],
+                        $trailingItem,
+                    ]),
+                ]),
+                status: 200,
+                headers: ['Content-Type' => 'text/event-stream'],
+            ),
+            Http::response(
+                body: $this->ssePayload([
+                    $this->responseCreated(),
+                    $this->outputTextDelta('The number is 72019'),
+                    $this->outputTextDone('The number is 72019'),
+                    $this->responseCompleted(20, 10),
+                ]),
+                status: 200,
+                headers: ['Content-Type' => 'text/event-stream'],
+            ),
+        ]),
+    ]);
+
+    $this->collectStreamEvents(agent: new ProviderOptionsWithToolsAgent);
+
+    Http::assertSentCount(2);
+})->with([
+    'reasoning' => [['type' => 'reasoning', 'id' => 'rs_1', 'status' => 'completed', 'summary' => []]],
+    'message' => [['type' => 'message', 'id' => 'msg_1', 'status' => 'completed', 'role' => 'assistant', 'content' => [['type' => 'output_text', 'text' => 'Let me check.']]]],
+]);
+
 test('streaming emits the tool input as it arrives, before the tool call', function (): void {
     Http::fake([
         'api.openai.com/*' => Http::sequence([
