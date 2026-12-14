@@ -82,3 +82,19 @@ test('the finish reason ignores trailing extension items', function (array $outp
     'message without extension' => [[responsesMessage('Hi')], FinishReason::Stop],
     'only extension items' => [[['type' => 'acme:trace']], FinishReason::Unknown],
 ]);
+
+test('the finish reason ignores trailing reasoning items', function (array $output, FinishReason $expected): void {
+    expect($this->parser->extractFinishReason(['status' => 'completed', 'output' => $output]))->toBe($expected);
+})->with([
+    'function call then reasoning' => [[
+        ['type' => 'function_call', 'status' => 'completed', 'name' => 'x', 'arguments' => '{}'],
+        ['type' => 'reasoning', 'status' => 'completed', 'summary' => []],
+    ], FinishReason::ToolCalls],
+    'function call, extension, then reasoning' => [[
+        ['type' => 'reasoning', 'status' => 'completed', 'summary' => []],
+        ['type' => 'function_call', 'status' => 'completed', 'name' => 'x', 'arguments' => '{}'],
+        ['type' => 'acme:shell', 'status' => 'completed'],
+        ['type' => 'reasoning', 'status' => 'completed', 'summary' => []],
+    ], FinishReason::ToolCalls],
+    'message then reasoning' => [[responsesMessage('Hi'), ['type' => 'reasoning', 'status' => 'completed', 'summary' => []]], FinishReason::Stop],
+]);

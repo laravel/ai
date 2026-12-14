@@ -197,7 +197,10 @@ trait ParsesTextResponses
             };
         }
 
-        $lastOutput = last($data['output'] ?? []);
+        $lastOutput = (new Collection($data['output'] ?? []))
+            ->reject(fn ($item): bool => is_array($item) && ($item['type'] ?? '') === 'reasoning')
+            ->last() ?? [];
+
         $status = $lastOutput['status'] ?? $data['status'] ?? '';
         $type = $lastOutput['type'] ?? '';
 
