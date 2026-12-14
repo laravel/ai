@@ -1,6 +1,9 @@
 <?php
 
+use Illuminate\Support\Facades\DB;
+use Laravel\Ai\Attributes\MaxSteps;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Contracts\HasTools;
 use Laravel\Ai\Promptable;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\Data\ToolCall;
@@ -8,6 +11,7 @@ use Laravel\Ai\Tools\AgentTool;
 use Tests\Fixtures\Agents\DelegatingAgent;
 use Tests\Fixtures\Agents\MiddleManagerAgent;
 use Tests\Fixtures\Agents\OrchestratorAgent;
+use Tests\Fixtures\Agents\RememberingAssistantAgent;
 use Tests\Fixtures\Agents\ResearchAgent;
 
 test('agent returned from tools is invoked when called by parent agent', function (): void {
@@ -119,3 +123,51 @@ test('nested agent delegates through a middle manager to a research agent', func
         ->and($response->toolResults)->toHaveCount(1)
         ->and($response->toolResults->first()->result)->toBe('Research delegated.');
 });
+
+test('each delegation to a remembering sub-agent starts its own conversation', function (string $method): void {
+    $subAgent = (new RememberingAssistantAgent)->forUser((object) ['id' => 1]);
+
+    $parent = new #[MaxSteps(3)] class($subAgent) implements Agent, HasTools
+    {
+        use Promptable;
+
+        public function __construct(protected Agent $subAgent)
+        {
+            //
+        }
+
+        public function instructions(): string
+        {
+            return '';
+        }
+
+        public function tools(): iterable
+        {
+            return [$this->subAgent];
+        }
+    };
+
+    $parent::fake([
+        new ToolCall('call_1', 'RememberingAssistantAgent', ['task' => 'First task']),
+        new ToolCall('call_2', 'RememberingAssistantAgent', ['task' => 'Second task']),
+        'Done.',
+    ]);
+
+    RememberingAssistantAgent::fake(['First result', 'Second result']);
+
+    $method === 'stream'
+        ? $parent->stream('Delegate both tasks')->each(fn () => null)
+        : $parent->prompt('Delegate both tasks');
+
+    $conversations = DB::table('agent_conversations')->orderBy('id')->pluck('id');
+
+    $contents = fn (string $conversationId): array => DB::table('agent_conversation_messages')
+        ->where('conversation_id', $conversationId)
+        ->orderBy('id')
+        ->pluck('content')
+        ->all();
+
+    expect($conversations)->toHaveCount(2)
+        ->and($contents($conversations[0]))->toBe(['First task', 'First result'])
+        ->and($contents($conversations[1]))->toBe(['Second task', 'Second result']);
+})->with(['prompt', 'stream']);
