@@ -8,6 +8,7 @@ use Laravel\Ai\Ai;
 use Laravel\Ai\Approvals\Decision;
 use Laravel\Ai\Concerns\RemembersConversations;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Contracts\ClaimsApprovals;
 use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Ai\Contracts\RemembersConversations as RemembersConversationsContract;
 use Laravel\Ai\Contracts\Tool;
@@ -113,5 +114,25 @@ trait ResumesToolApprovals
         $store = app(ConversationStore::class);
 
         return fn (array $toolResults) => $store->storeApprovalResults($conversationId, $toolResults);
+    }
+
+    /**
+     * Get a callback that claims the paused tool calls before any of them runs, if the store supports it.
+     *
+     * @param  array<string, Decision>|null  $approval
+     */
+    protected function approvalClaimerFor(AgentPrompt $prompt, ?array $approval): ?Closure
+    {
+        $agent = $prompt->agent;
+        $store = app(ConversationStore::class);
+
+        if ($approval === null || ! $store instanceof ClaimsApprovals || ! in_array(RemembersConversations::class, class_uses_recursive($agent), true)) {
+            return null;
+        }
+
+        /** @var Agent&RemembersConversationsContract $agent */
+        $conversationId = $agent->currentConversation();
+
+        return $conversationId === null ? null : fn (array $toolCallIds) => $store->claimApprovals($conversationId, $toolCallIds);
     }
 }

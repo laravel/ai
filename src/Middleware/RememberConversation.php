@@ -11,6 +11,7 @@ use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Ai\Contracts\Providers\TextProvider;
 use Laravel\Ai\Contracts\RemembersConversations;
+use Laravel\Ai\Exceptions\ApprovalMismatchException;
 use Laravel\Ai\Gateway\ParentInvocation;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Models\Conversation;
@@ -112,6 +113,11 @@ class RememberConversation
 
         // A failover retry writes the turn itself, so only the attempt the caller gives up on is recorded...
         if ($retryable && $prompt->willRetry($exception)) {
+            return;
+        }
+
+        // A mismatched resume ran nothing and may share the paused turn with the resume that owns it...
+        if ($exception instanceof ApprovalMismatchException) {
             return;
         }
 

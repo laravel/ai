@@ -1158,6 +1158,27 @@ test('a mismatch against a paused row carries the approvals that are actually pe
     }
 });
 
+test('a resume claims paused calls only once, and the claim still takes their results', function (): void {
+    $store = new DatabaseConversationStore;
+    $conversationId = $store->storeConversation('user', 1, 'Tool conversation');
+
+    insertPausedConversationTurn($conversationId, 'message-1', [
+        ['id' => 'call-1', 'name' => 'delete_file', 'arguments' => ['path' => 'x']],
+        ['id' => 'call-2', 'name' => 'delete_file', 'arguments' => ['path' => 'y']],
+    ], ['call-1' => null, 'call-2' => null]);
+
+    $store->claimApprovals($conversationId, ['call-1']);
+
+    expect(fn () => $store->claimApprovals($conversationId, ['call-1', 'call-2']))
+        ->toThrow(ApprovalMismatchException::class, 'The tool calls were already claimed by another resume.');
+
+    $store->storeApprovalResults($conversationId, [new ToolResult('call-1', 'delete_file', ['path' => 'x'], 'Deleted x')]);
+
+    expect(collect($store->pendingApprovalsFor($conversationId))->pluck('id')->all())->toBe(['call-2'])
+        ->and(DB::table('agent_conversation_messages')->where('id', 'message-1')->value('steps'))->json()
+        ->{'0'}->tool_calls->{'0'}->toMatchArray(['id' => 'call-1', 'result' => 'Deleted x']);
+});
+
 test('resolving approval results does not require the resolver to be the paused turn\'s participant', function (): void {
     $store = new DatabaseConversationStore;
     $conversationId = $store->storeConversation('user', 1, 'Tool conversation');
