@@ -94,8 +94,6 @@ class AgentTool implements Approvable, Tool
      * Throw when the sub-agent paused for a tool approval, since its parent cannot resume it.
      *
      * @param  Collection<int, PendingApproval>  $pendingApprovals
-     *
-     * @throws ApprovalNotResumableException if the sub-agent pauses to request tool approval.
      */
     protected function ensureNotAwaitingApproval(Collection $pendingApprovals): void
     {

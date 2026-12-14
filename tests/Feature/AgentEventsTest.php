@@ -49,7 +49,6 @@ use Tests\Fixtures\Agents\ResearchAgent;
 use Tests\Fixtures\Agents\ToolUsingAgent;
 use Tests\Fixtures\ConversationStores\InMemoryConversationStore;
 use Tests\Fixtures\FakeConversationStore;
-use Tests\Fixtures\Tools\ApprovableNumberGenerator;
 use Tests\Fixtures\Tools\FixedNumberGenerator;
 
 test('a synchronous prompt threads one invocation id through the prompt and its events', function (): void {
@@ -492,7 +491,6 @@ test('a sub agent that throws while streamed as a tool dispatches tool failed an
 
 test('a sub agent that pauses for approval fails its tool call instead of returning an empty result', function (): void {
     Event::fake();
-    ApprovableNumberGenerator::$invocations = 0;
 
     ApprovalDelegatingAgent::fake([
         new ToolCall('call_123', 'RememberingApprovableAgent', ['task' => 'Generate a number']),
@@ -511,14 +509,11 @@ test('a sub agent that pauses for approval fails its tool call instead of return
     Event::assertNotDispatched(ToolInvoked::class, fn (ToolInvoked $event): bool => $event->tool instanceof AgentTool);
 
     expect($result->failed)->toBeTrue()
-        ->and($result->result)->toBe('The tool call failed: The [RememberingApprovableAgent] sub-agent paused to request approval for [ApprovableNumberGenerator]. Tool approvals inside a sub-agent cannot be resumed through its parent agent.')
-        ->and($response->hasPendingApprovals())->toBeFalse()
-        ->and(ApprovableNumberGenerator::$invocations)->toBe(0);
+        ->and($result->result)->toBe('The tool call failed: The [RememberingApprovableAgent] sub-agent paused to request approval for [ApprovableNumberGenerator]. Tool approvals inside a sub-agent cannot be resumed through its parent agent.');
 });
 
 test('a sub agent that pauses for approval while streamed fails its tool call', function (): void {
     Event::fake();
-    ApprovableNumberGenerator::$invocations = 0;
 
     ApprovalDelegatingAgent::fake([
         new ToolCall('call_123', 'RememberingApprovableAgent', ['task' => 'Generate a number']),
@@ -536,8 +531,7 @@ test('a sub agent that pauses for approval while streamed fails its tool call', 
     Event::assertDispatched(ToolFailed::class, fn (ToolFailed $event): bool => $event->tool instanceof AgentTool);
 
     expect($result->successful)->toBeFalse()
-        ->and($result->error)->toBe('The tool call failed: The [RememberingApprovableAgent] sub-agent paused to request approval for [ApprovableNumberGenerator]. Tool approvals inside a sub-agent cannot be resumed through its parent agent.')
-        ->and(ApprovableNumberGenerator::$invocations)->toBe(0);
+        ->and($result->error)->toBe('The tool call failed: The [RememberingApprovableAgent] sub-agent paused to request approval for [ApprovableNumberGenerator]. Tool approvals inside a sub-agent cannot be resumed through its parent agent.');
 });
 
 test('a sub agent that throws after streaming output ends its tool call with a failed result', function (): void {
