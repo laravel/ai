@@ -114,6 +114,7 @@ class TextGenerationLoop
         ?array $approval = null,
         ?Closure $recordApprovalResults = null,
         ?RunContext $context = null,
+        ?Closure $claimApprovals = null,
     ): TextResponse {
         $this->ensureSingleToolSearch($tools);
 
@@ -128,7 +129,7 @@ class TextGenerationLoop
         $lastResult = null;
 
         if ($approval !== null) {
-            $resumption = $this->resumeFromApproval($approval, $messages, $tools, context: $context);
+            $resumption = $this->resumeFromApproval($approval, $messages, $tools, context: $context, claimApprovals: $claimApprovals);
 
             $allMessages = $resumption->messages;
             $newMessages = $resumption->newMessages;
@@ -254,6 +255,7 @@ class TextGenerationLoop
         ?Closure $recordApprovalResults = null,
         ?array $validatedApproval = null,
         ?RunContext $context = null,
+        ?Closure $claimApprovals = null,
     ): Generator {
         $this->ensureSingleToolSearch($tools);
 
@@ -268,7 +270,7 @@ class TextGenerationLoop
         $finalReason = null;
 
         if ($approval !== null) {
-            $resumption = $this->resumeFromApproval($approval, $messages, $tools, $validatedApproval, $context);
+            $resumption = $this->resumeFromApproval($approval, $messages, $tools, $validatedApproval, $context, $claimApprovals);
 
             $allMessages = $resumption->messages;
 
@@ -958,11 +960,11 @@ class TextGenerationLoop
      * @param  array<Tool|ProviderTool>  $tools
      * @param  array{Collection<int, ToolCall>, Collection<string, ?Tool>, Collection<string, array<string, mixed>>}|null  $validatedApproval  a caller's own eager validateApproval() result, reused instead of re-validating
      */
-    protected function resumeFromApproval(array $approval, array $messages, array $tools, ?array $validatedApproval = null, ?RunContext $context = null): ApprovalResumption
+    protected function resumeFromApproval(array $approval, array $messages, array $tools, ?array $validatedApproval = null, ?RunContext $context = null, ?Closure $claimApprovals = null): ApprovalResumption
     {
         $messages = $this->settleAbandonedToolCalls($messages, exceptLatestAssistantTurn: true);
 
-        [$approvalResults, $shouldContinue] = $this->resolveApprovalResults($approval, $messages, $tools, $validatedApproval, $context);
+        [$approvalResults, $shouldContinue] = $this->resolveApprovalResults($approval, $messages, $tools, $validatedApproval, $context, $claimApprovals);
 
         $newMessages = [];
 
@@ -983,11 +985,17 @@ class TextGenerationLoop
      * @param  Message[]  $messages
      * @param  array<Tool|ProviderTool>  $tools
      * @param  array{Collection<int, ToolCall>, Collection<string, ?Tool>, Collection<string, array<string, mixed>>}|null  $validatedApproval  a caller's own eager validateApproval() result, reused instead of re-validating
+     * @param  (Closure(array<int, string>): void)|null  $claimApprovals
      * @return array{array<int, ToolResult>, bool}
      */
-    protected function resolveApprovalResults(array $approval, array $messages, array $tools, ?array $validatedApproval = null, ?RunContext $context = null): array
+    protected function resolveApprovalResults(array $approval, array $messages, array $tools, ?array $validatedApproval = null, ?RunContext $context = null, ?Closure $claimApprovals = null): array
     {
         [$pendingToolCalls, $resolvedTools, $validatedArguments] = $validatedApproval ?? $this->validateApproval($approval, $messages, $tools);
+
+        // The history was read when the request started, so a concurrent resume may have passed the same validation...
+        if ($claimApprovals !== null) {
+            $claimApprovals($pendingToolCalls->pluck('id')->all());
+        }
 
         $toolResults = [];
         $hasBareRejection = false;

@@ -2,9 +2,11 @@
 
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Enums\MessageStatus;
+use Laravel\Ai\Events\InvokingTool;
 use Laravel\Ai\Exceptions\ApprovalMismatchException;
 use Laravel\Ai\Exceptions\RateLimitedException;
 use Laravel\Ai\Messages\ToolResultMessage;
@@ -1305,3 +1307,72 @@ test('a resume that dies before its first step still fails the row its approval 
         ->and($rows->first()->steps)->json()->toHaveCount(1)
         ->{'0'}->tool_calls->{'0'}->toMatchArray(['id' => 'toolu_1', 'result' => '72019']);
 });
+
+test('a second resume started while the approved tool runs does not run it again', function (string $method) {
+    $paused = pauseForApprovalThenAnswer(streamed: $method === 'stream');
+    $resume = fn (string $method) => (new RememberingApprovableAgent)->continue($paused->conversationId, (object) ['id' => 1])
+        ->{$method}(Decisions::from(['toolu_1' => true]), provider: 'anthropic');
+
+    $duplicate = null;
+
+    Event::listen(InvokingTool::class, function () use ($resume, &$duplicate) {
+        if ($duplicate === null) {
+            $duplicate = false;
+            $duplicate = rescue(fn () => $resume('prompt'), fn (Throwable $e) => $e, report: false);
+        }
+    });
+
+    $response = $resume($method);
+
+    if ($method === 'stream') {
+        $response->each(fn () => true);
+    }
+
+    expect(ApprovableNumberGenerator::$invocations)->toBe(1)
+        ->and($duplicate)->toBeInstanceOf(ApprovalMismatchException::class)
+        ->and(DB::table('agent_conversation_messages')->where('role', 'assistant')->sole())
+        ->status->toBe(MessageStatus::Completed->value)
+        ->steps->json()->{'0'}->tool_calls->{'0'}->toMatchArray(['id' => 'toolu_1', 'result' => '72019']);
+})->with(['prompt', 'stream']);
+
+test('a claimed call that never got a result is replayed as one that may have run and is not run again', function () {
+    $paused = pauseForApprovalThenAnswer();
+    $store = new DatabaseConversationStore;
+
+    $store->claimApprovals($paused->conversationId, ['toolu_1']);
+
+    expect(fn () => (new RememberingApprovableAgent)->continue($paused->conversationId, (object) ['id' => 1])
+        ->prompt(Decisions::from(['toolu_1' => true]), provider: 'anthropic')
+    )->toThrow(ApprovalMismatchException::class);
+
+    expect(ApprovableNumberGenerator::$invocations)->toBe(0)
+        ->and($store->pendingApprovalsFor($paused->conversationId))->toBe([])
+        ->and($store->getLatestConversationMessages($paused->conversationId, 10)->last()->toolResults->sole()->result)
+        ->toBe('This tool call was interrupted before a result was recorded, so it may or may not have run.');
+});
+
+function pauseForApprovalThenAnswer(bool $streamed = false): AgentResponse
+{
+    Config::set('ai.conversations.generate_title', false);
+    ApprovableNumberGenerator::$invocations = 0;
+
+    $usage = ['input_tokens' => 10, 'output_tokens' => 5];
+    $answer = ['type' => 'message', 'role' => 'assistant', 'model' => 'claude-sonnet-4-6', 'usage' => $usage];
+
+    Http::fake(['api.anthropic.com/*' => Http::sequence([
+        Http::response([...$answer, 'id' => 'msg_1', 'stop_reason' => 'tool_use', 'content' => [
+            ['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'ApprovableNumberGenerator', 'input' => (object) []],
+        ]]),
+        $streamed
+            ? Http::response(collect([
+                ['type' => 'message_start', 'message' => [...$answer, 'id' => 'msg_2', 'content' => []]],
+                ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'text', 'text' => '']],
+                ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'text_delta', 'text' => 'Done.']],
+                ['type' => 'content_block_stop', 'index' => 0],
+                ['type' => 'message_delta', 'delta' => ['stop_reason' => 'end_turn'], 'usage' => $usage],
+            ])->map(fn (array $event) => 'data: '.json_encode($event)."\n\n")->join(''), 200, ['Content-Type' => 'text/event-stream'])
+            : Http::response([...$answer, 'id' => 'msg_2', 'stop_reason' => 'end_turn', 'content' => [['type' => 'text', 'text' => 'Done.']]]),
+    ])]);
+
+    return (new RememberingApprovableAgent)->forUser((object) ['id' => 1])->prompt('Generate a number', provider: 'anthropic');
+}

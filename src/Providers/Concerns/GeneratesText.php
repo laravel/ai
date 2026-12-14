@@ -85,6 +85,7 @@ trait GeneratesText
                         $approval,
                         $this->approvalResultRecorderFor($prompt, $approval, $resolvedApprovalResults),
                         $this->runContextFor($invocationId, $prompt),
+                        $this->approvalClaimerFor($prompt, $approval),
                     );
 
                     if ($response->hasPendingApprovals()) {
