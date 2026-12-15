@@ -8,6 +8,7 @@ use InvalidArgumentException;
 use Laravel\Ai\Contracts\Files\TranscribableAudio;
 use Laravel\Ai\Files\Base64Audio;
 use Laravel\Ai\Files\LocalAudio;
+use Laravel\Ai\Files\RemoteAudio;
 use Laravel\Ai\Files\StoredAudio;
 use Laravel\Ai\Gateway\FakeTranscriptionGateway;
 use Laravel\Ai\PendingResponses\PendingTranscriptionGeneration;
@@ -46,6 +47,14 @@ class Transcription
     public static function fromPath(string $path, ?string $mimeType = null): PendingTranscriptionGeneration
     {
         return static::of(new LocalAudio($path, $mimeType));
+    }
+
+    /**
+     * Generate a transcription of the audio at the given URL.
+     */
+    public static function fromUrl(string $url, ?string $mimeType = null): PendingTranscriptionGeneration
+    {
+        return static::of(new RemoteAudio($url, $mimeType));
     }
 
     /**

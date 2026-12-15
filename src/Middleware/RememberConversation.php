@@ -234,6 +234,6 @@ class RememberConversation
             return Str::limit($prompt->prompt, 100, preserveWords: true);
         }
 
-        return Str::limit($response->text, 100);
+        return Str::limit(trim($response->text), 100);
     }
 }

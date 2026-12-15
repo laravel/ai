@@ -52,6 +52,18 @@ trait HasRemoteContent
         return $this->response ??= UntrustedUrl::fetch($this->url)->throw();
     }
 
+    /**
+     * Prepare the instance for serialization, discarding the unserializable fetched response.
+     */
+    public function __serialize(): array
+    {
+        $vars = get_mangled_object_vars($this);
+
+        unset($vars["\0*\0response"]);
+
+        return $vars;
+    }
+
     public function __toString(): string
     {
         return $this->content();

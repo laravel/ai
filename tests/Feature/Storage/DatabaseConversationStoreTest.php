@@ -397,6 +397,32 @@ test('it stores a response built without steps as a single step of lists', funct
         );
 });
 
+test('it stores non-ascii text unescaped in the json columns', function (): void {
+    $store = new DatabaseConversationStore;
+    $conversationId = $store->storeConversation('user', 1, 'Переписка');
+
+    $prompt = new AgentPrompt(
+        new ToolUsingAgent,
+        'Покажи справочник.',
+        [],
+        Double::for(TextProvider::class),
+        'test-model',
+    );
+
+    $response = new AgentResponse('invocation-id', 'Готово.', new TextUsage, new Meta);
+    $response->toolCalls = collect([new ToolCall('call-1', 'lookup', [])]);
+    $response->toolResults = collect([new ToolResult('call-1', 'lookup', [], 'Справочник')]);
+
+    $store->storeAssistantMessage($conversationId, 'user', 1, $prompt, $response);
+
+    $row = DB::table('agent_conversation_messages')->where('role', 'assistant')->first();
+
+    // Escaping non-ascii characters triples the size of Cyrillic steps and makes stored transcripts unreadable, while every reader decodes either form...
+    expect($row->steps)->toContain('Справочник')
+        ->and($row->steps)->not->toContain('\u0421')
+        ->and($row->content)->toBe('Готово.');
+});
+
 test('it scopes the latest conversation lookup to conversations the agent has participated in', function (): void {
     $store = new DatabaseConversationStore;
 

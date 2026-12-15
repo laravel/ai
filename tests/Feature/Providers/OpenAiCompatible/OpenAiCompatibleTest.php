@@ -5,9 +5,11 @@ use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\HasProviderOptions;
 use Laravel\Ai\Enums\Lab;
+use Laravel\Ai\Exceptions\StreamErrorException;
 use Laravel\Ai\Promptable;
 use Laravel\Ai\Responses\AgentResponse;
 use Laravel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
+use Laravel\Ai\Streaming\Events\ToolInputError;
 use Laravel\Ai\Streaming\Events\ToolResult as ToolResultEvent;
 use Tests\Fixtures\Agents\AttributeAgent;
 use Tests\Fixtures\Agents\AttributeToolChoiceAgent;
@@ -330,21 +332,6 @@ test('named instances resolve provider options by their instance name', function
         && data_get(json_decode($request->body(), true), 'top_k') === 10);
 });
 
-function fakeOpenAiCompatibleResponse(string $content)
-{
-    return Http::response([
-        'id' => 'chatcmpl-123',
-        'object' => 'chat.completion',
-        'model' => 'local-model',
-        'choices' => [[
-            'index' => 0,
-            'message' => ['role' => 'assistant', 'content' => $content],
-            'finish_reason' => 'stop',
-        ]],
-        'usage' => ['prompt_tokens' => 1, 'completion_tokens' => 1],
-    ]);
-}
-
 test('prompting runs a tool call that finishes with stop', function (): void {
     Http::fakeSequence()
         ->push([
@@ -406,15 +393,51 @@ test('streaming runs two whole tool calls that arrive without an index', functio
         ->and($events->filter(fn ($event): bool => $event instanceof ToolResultEvent))->toHaveCount(2);
 });
 
-test('streaming discards tool calls cut off by the length limit', function (): void {
+test('streaming emits the tool input as it arrives, before the tool call', function (): void {
+    Http::fakeSequence()
+        ->pushResponse(fakeOpenAiCompatibleToolCallStream([
+            [fakeOpenAiCompatibleToolCall('call_123', '')],
+            [['function' => ['arguments' => '{"sta']]],
+            [['function' => ['arguments' => 'rt":1}']]],
+        ], 'tool_calls'))
+        ->pushResponse(fakeOpenAiCompatibleStream());
+
+    $events = (new MultiStepToolAgent)->stream('Generate', provider: 'openai-compatible');
+
+    expect(toolInputEvents($events))->toBe([
+        ['start', 'call_123', 'FixedNumberGenerator'],
+        ['delta', 'call_123', '{"sta'],
+        ['delta', 'call_123', 'rt":1}'],
+        ['call', 'call_123', ['start' => 1]],
+    ]);
+});
+
+test('streaming emits no tool input for a call whose id arrives after it starts', function (): void {
+    Http::fakeSequence()
+        ->pushResponse(fakeOpenAiCompatibleToolCallStream([
+            [['index' => 0, 'function' => ['name' => 'FixedNumberGenerator', 'arguments' => '{"sta']]],
+            [['index' => 0, 'id' => 'call_123', 'function' => ['arguments' => 'rt":1}']]],
+        ], 'tool_calls'))
+        ->pushResponse(fakeOpenAiCompatibleStream());
+
+    $events = toolInputEvents((new MultiStepToolAgent)->stream('Generate', provider: 'openai-compatible'));
+
+    expect(array_column($events, 0))->toBe(['call'])
+        ->and($events[0][2])->toBe(['start' => 1]);
+});
+
+test('streaming fails tool calls cut off by the length limit instead of running them', function (): void {
     Http::fake(['*' => fakeOpenAiCompatibleToolCallStream([
         [['index' => 0] + fakeOpenAiCompatibleToolCall('call_123', '{"min":')],
     ], 'length')]);
 
     $events = collect((new MultiStepToolAgent)->stream('Generate', provider: 'openai-compatible'));
+    $errors = $events->whereInstanceOf(ToolInputError::class)->values();
 
     expect($events->filter(fn ($event): bool => $event instanceof ToolCallEvent))->toBeEmpty()
-        ->and($events->filter(fn ($event): bool => $event instanceof ToolResultEvent))->toBeEmpty();
+        ->and($events->filter(fn ($event): bool => $event instanceof ToolResultEvent))->toBeEmpty()
+        ->and($errors)->toHaveCount(1)
+        ->and($errors[0])->toolId->toBe('call_123')->input->toBe('{"min":');
 });
 
 function fakeOpenAiCompatibleToolCall(string $id, string $arguments): array
@@ -464,3 +487,14 @@ function fakeOpenAiCompatibleStream()
 
     return Http::response($body, 200, ['Content-Type' => 'text/event-stream']);
 }
+
+test('streaming without a finish reason throws', function (): void {
+    Http::fake(['*' => Http::response('data: '.json_encode([
+        'id' => 'chatcmpl-123',
+        'object' => 'chat.completion.chunk',
+        'model' => 'local-model',
+        'choices' => [['index' => 0, 'delta' => ['role' => 'assistant', 'content' => 'Partial'], 'finish_reason' => null]],
+    ])."\n\n", 200, ['Content-Type' => 'text/event-stream'])]);
+
+    iterator_to_array(agent()->stream('Hi', provider: 'openai-compatible'));
+})->throws(StreamErrorException::class, 'The provider ended the stream without completing the step.');

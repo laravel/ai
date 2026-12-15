@@ -12,7 +12,8 @@ use Tests\Fixtures\Agents\ResearchAgent;
 test('a parent agent delegates to a sub-agent and the sub-agent runs end-to-end', function (string $provider, string $apiKey, string $model): void {
     requiresApiKey($apiKey);
 
-    config(['ai.default' => $provider]);
+    // The sub-agent resolves the default provider's model.
+    config(['ai.default' => $provider, "ai.providers.{$provider}.models.text.default" => $model]);
 
     Event::fake();
 

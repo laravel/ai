@@ -13,10 +13,12 @@ enum Lab: string
     case Gemini = 'gemini';
     case Groq = 'groq';
     case Jina = 'jina';
+    case LaravelCloud = 'laravel-cloud';
     case Mistral = 'mistral';
     case Ollama = 'ollama';
     case OpenAI = 'openai';
     case OpenAICompatible = 'openai-compatible';
+    case OpenResponses = 'open-responses';
     case OpenRouter = 'openrouter';
     case TypeSafe = 'typesafe';
     case VoyageAI = 'voyageai';

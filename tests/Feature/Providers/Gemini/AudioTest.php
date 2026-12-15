@@ -22,7 +22,7 @@ function fakeGeminiAudioResponse(string $pcm = "\x00\x00", array $usage = [], ar
             'content' => [array_merge([
                 'type' => 'audio',
                 'data' => base64_encode($pcm),
-                'mime_type' => 'audio/pcm',
+                'mime_type' => 'audio/l16',
             ], $extra)],
         ]],
         'usage' => $usage ?: null,
@@ -88,6 +88,19 @@ test('audio response is wrapped as wav with correct meta', function (): void {
         ->and(substr($response->content(), 8, 4))->toBe('WAVE')
         ->and($response->meta->provider)->toBe('gemini')
         ->and($response->meta->model)->toBe('gemini-3.1-flash-tts-preview');
+});
+
+test('audio response that is already wav is returned unchanged', function (): void {
+    $wav = 'RIFF'."\x00\x00\x00\x00".'WAVEdata';
+
+    Http::fake([
+        'generativelanguage.googleapis.com/*' => fakeGeminiAudioResponse($wav, extra: ['mime_type' => 'audio/wav']),
+    ]);
+
+    $response = Audio::of('Hello world')->generate(provider: 'gemini', model: 'gemini-3.8-flash-lite-tts');
+
+    expect($response->mimeType())->toBe('audio/wav')
+        ->and($response->content())->toBe($wav);
 });
 
 test('audio response honours the sample rate and channels gemini reports', function (): void {

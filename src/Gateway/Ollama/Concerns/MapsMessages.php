@@ -73,6 +73,12 @@ trait MapsMessages
             $msg['tool_calls'] = $message->toolCalls->map(
                 fn (ToolCall $toolCall) => $this->serializeToolCallToChat($toolCall)
             )->all();
+
+            $reasoning = collect($message->replayBlocks)->firstWhere('type', 'reasoning');
+
+            if (filled($reasoning['thinking'] ?? null)) {
+                $msg['thinking'] = $reasoning['thinking'];
+            }
         }
 
         $chatMessages[] = $msg;

@@ -2,11 +2,14 @@
 
 namespace Laravel\Ai\Gateway\OpenAiCompatible\Concerns;
 
+use finfo;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
+use Laravel\Ai\Contracts\Files\StorableFile;
+use Laravel\Ai\Files\Audio;
 use Laravel\Ai\Files\Base64Image;
 use Laravel\Ai\Files\File;
 use Laravel\Ai\Files\LocalImage;
@@ -46,13 +49,70 @@ trait MapsAttachments
                         (string) Storage::disk($attachment->disk)->get($attachment->path)
                     )],
                 ],
+                $attachment instanceof Audio && $attachment instanceof StorableFile && $this->supportsAudioAttachments() => $this->mapAudio(
+                    $attachment->content(), $attachment->mimeType()
+                ),
                 $attachment instanceof UploadedFile && $this->isImage($attachment) => [
                     'type' => 'image_url',
                     'image_url' => ['url' => 'data:'.$attachment->getClientMimeType().';base64,'.base64_encode($attachment->get())],
                 ],
-                default => throw new InvalidArgumentException(Str::of(class_basename($this))->before('Gateway').' does not support document attachments. Only image attachments are supported.'),
+                $attachment instanceof UploadedFile && $this->isAudio($attachment) && $this->supportsAudioAttachments() => $this->mapAudio(
+                    $attachment->get(), $attachment->getClientMimeType()
+                ),
+                default => throw new InvalidArgumentException(
+                    Str::of(class_basename($this))->before('Gateway').' does not support document attachments. '.($this->supportsAudioAttachments()
+                        ? 'Only image and audio attachments are supported.'
+                        : 'Only image attachments are supported.')
+                ),
             };
         })->all();
+    }
+
+    /**
+     * Determine if the provider accepts audio attachments as input_audio content parts.
+     */
+    protected function supportsAudioAttachments(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Map raw audio content to a Chat Completions input_audio content part.
+     */
+    protected function mapAudio(string $content, ?string $mimeType): array
+    {
+        $mimeType = Str::of((string) $mimeType)->before(';')->trim()->lower()->value();
+
+        if (! str_starts_with($mimeType, 'audio/')) {
+            $mimeType = (string) (new finfo(FILEINFO_MIME_TYPE))->buffer($content);
+        }
+
+        return [
+            'type' => 'input_audio',
+            'input_audio' => [
+                'data' => base64_encode($content),
+                'format' => $this->audioFormat($mimeType),
+            ],
+        ];
+    }
+
+    /**
+     * Map an audio MIME type to a Chat Completions input_audio format.
+     *
+     * @throws InvalidArgumentException if the MIME type is not an audio type.
+     */
+    protected function audioFormat(string $mimeType): string
+    {
+        return match ($mimeType) {
+            'audio/mpeg', 'audio/mp3' => 'mp3',
+            'audio/wav', 'audio/x-wav', 'audio/wave', 'audio/vnd.wave' => 'wav',
+            'audio/mp4', 'audio/m4a', 'audio/x-m4a' => 'm4a',
+            'audio/flac', 'audio/x-flac' => 'flac',
+            'audio/aiff', 'audio/x-aiff' => 'aiff',
+            default => str_starts_with($mimeType, 'audio/')
+                ? Str::after($mimeType, '/')
+                : throw new InvalidArgumentException("Unable to determine the audio format of [{$mimeType}] content."),
+        };
     }
 
     /**
@@ -67,5 +127,13 @@ trait MapsAttachments
             'image/webp',
         ],
             true);
+    }
+
+    /**
+     * Determine if the given uploaded file is an audio file.
+     */
+    protected function isAudio(UploadedFile $attachment): bool
+    {
+        return str_starts_with($attachment->getClientMimeType(), 'audio/');
     }
 }

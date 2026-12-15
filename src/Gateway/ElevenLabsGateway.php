@@ -11,6 +11,7 @@ use Laravel\Ai\Contracts\Gateway\TranscriptionGateway;
 use Laravel\Ai\Contracts\Providers\AudioProvider;
 use Laravel\Ai\Contracts\Providers\TranscriptionProvider;
 use Laravel\Ai\Files\Audio;
+use Laravel\Ai\Files\RemoteAudio;
 use Laravel\Ai\Responses\AudioResponse;
 use Laravel\Ai\Responses\Data\Meta;
 use Laravel\Ai\Responses\Data\TranscriptionSegment;
@@ -78,9 +79,12 @@ class ElevenLabsGateway implements AudioGateway, TranscriptionGateway
 
         $response = $this->withErrorHandling($provider->name(), fn () => $this->client($provider, $timeout)
             ->withQueryParameters($query)
-            ->attach('file', $audio->content(), 'file', array_filter(['Content-Type' => $audio->mimeType()]))
+            ->asMultipart()
+            ->when(! $audio instanceof RemoteAudio, fn (PendingRequest $request) => $request
+                ->attach('file', $audio->content(), 'file', array_filter(['Content-Type' => $audio->mimeType()])))
             ->post('speech-to-text', array_merge($body, array_filter([
                 'model_id' => $model,
+                'source_url' => $audio instanceof RemoteAudio ? $audio->url : null,
                 'language_code' => $language,
                 'diarize' => $diarize ? 'true' : 'false',
             ])))->throw());
