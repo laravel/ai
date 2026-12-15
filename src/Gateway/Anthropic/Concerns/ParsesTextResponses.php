@@ -104,8 +104,6 @@ trait ParsesTextResponses
             replayBlocks: $content,
             reasoning: $this->extractReasoning($content),
             providerToolCalls: $this->extractProviderToolCalls($content),
-            // The synthetic structured output call never gets a result, so a later turn can't replay it...
-            replayBlocksOutliveTurn: ! $hasStructuredToolCall,
         );
     }
 
