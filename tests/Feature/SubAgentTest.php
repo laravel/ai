@@ -2,8 +2,10 @@
 
 use Illuminate\Support\Facades\DB;
 use Laravel\Ai\Attributes\MaxSteps;
+use Laravel\Ai\Concerns\RemembersConversations;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\HasTools;
+use Laravel\Ai\Models\ConversationMessage;
 use Laravel\Ai\Promptable;
 use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\Data\ToolCall;
@@ -170,4 +172,44 @@ test('each delegation to a remembering sub-agent starts its own conversation', f
     expect($conversations)->toHaveCount(2)
         ->and($contents($conversations[0]))->toBe(['First task', 'First result'])
         ->and($contents($conversations[1]))->toBe(['Second task', 'Second result']);
+})->with(['prompt', 'stream']);
+
+test('a tool result links to the conversation its delegation was stored in', function (string $method): void {
+    $parent = (new #[MaxSteps(3)] class implements Agent, HasTools
+    {
+        use Promptable, RemembersConversations;
+
+        public function instructions(): string
+        {
+            return '';
+        }
+
+        public function tools(): iterable
+        {
+            return [(new RememberingAssistantAgent)->forUser($this->conversationParticipant()), new ResearchAgent];
+        }
+    })->forUser((object) ['id' => 1]);
+
+    $parent::fake([
+        new ToolCall('call_1', 'RememberingAssistantAgent', ['task' => 'Stored task']),
+        new ToolCall('call_2', 'research_agent', ['task' => 'Unstored task']),
+        'Done.',
+    ]);
+
+    RememberingAssistantAgent::fake(['Stored result']);
+    ResearchAgent::fake(['Unstored result']);
+
+    $method === 'stream'
+        ? $parent->stream('Delegate both tasks')->each(fn () => null)
+        : $parent->prompt('Delegate both tasks');
+
+    $delegation = ConversationMessage::where('content', 'Stored task')->sole();
+
+    $turn = ConversationMessage::where('conversation_id', $parent->currentConversation())->where('role', 'assistant')->sole();
+
+    expect($delegation->conversation_id)->not->toBe($parent->currentConversation())
+        ->and($turn->tool_calls[0]['sub_conversation_id'])->toBe($delegation->conversation_id)
+        ->and($turn->tool_results[0]['sub_conversation_id'])->toBe($delegation->conversation_id)
+        ->and($turn->tool_calls[1])->not->toHaveKey('sub_conversation_id')
+        ->and($turn->tool_results[1])->not->toHaveKey('sub_conversation_id');
 })->with(['prompt', 'stream']);

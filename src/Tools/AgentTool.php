@@ -18,6 +18,11 @@ class AgentTool implements Approvable, Tool
 {
     use InteractsWithApprovals;
 
+    /**
+     * The conversation the last delegation was stored in.
+     */
+    protected ?string $conversationId = null;
+
     public function __construct(protected Agent $agent)
     {
         //
@@ -51,7 +56,11 @@ class AgentTool implements Approvable, Tool
      */
     public function handle(Request $request): string
     {
-        return (clone $this->agent)->prompt((string) $request['task'])->text;
+        $response = (clone $this->agent)->prompt((string) $request['task']);
+
+        $this->conversationId = $response->conversationId;
+
+        return $response->text;
     }
 
     /**
@@ -68,6 +77,8 @@ class AgentTool implements Approvable, Tool
         $stream = (clone $this->agent)->stream((string) $request['task']);
 
         yield from $stream;
+
+        $this->conversationId = $stream->conversationId;
 
         return (string) $stream->text;
     }
@@ -88,6 +99,14 @@ class AgentTool implements Approvable, Tool
     public function agent(): Agent
     {
         return $this->agent;
+    }
+
+    /**
+     * Get the conversation the last delegation was stored in.
+     */
+    public function conversationId(): ?string
+    {
+        return $this->conversationId;
     }
 
     /**
