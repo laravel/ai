@@ -51,7 +51,7 @@ class AgentTool implements Approvable, Tool
      */
     public function handle(Request $request): string
     {
-        return $this->agent->prompt((string) $request['task'])->text;
+        return (clone $this->agent)->prompt((string) $request['task'])->text;
     }
 
     /**
@@ -65,7 +65,7 @@ class AgentTool implements Approvable, Tool
             return $this->handle($request);
         }
 
-        $stream = $this->agent->stream((string) $request['task']);
+        $stream = (clone $this->agent)->stream((string) $request['task']);
 
         yield from $stream;
 
