@@ -176,6 +176,17 @@ test('it parses frontmatter as YAML', function (): void {
         ->toContain('- folded: Folded text.');
 });
 
+test('it loads a skill saved with a UTF-8 byte order mark', function (): void {
+    File::ensureDirectoryExists($path = $this->skills.'/pdf');
+
+    File::put($path.'/SKILL.md', "\u{FEFF}---\nname: pdf\ndescription: Extract PDF text.\n---\n\nBody.");
+
+    $tool = new LoadSkill([$this->skills]);
+
+    expect($tool->description())->toContain('- pdf: Extract PDF text.')
+        ->and($tool->handle(new Request(['name' => 'pdf'])))->toBe("<skill_content name=\"pdf\">\nBody.\n</skill_content>");
+});
+
 test('it throws on frontmatter that is not valid YAML', function (): void {
     $path = skill('pdf', "name: pdf\ndescription: Use when: handling PDFs.");
 
