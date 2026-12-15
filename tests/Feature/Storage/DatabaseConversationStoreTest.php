@@ -364,6 +364,45 @@ test('it preserves the gemini thought signature across a persisted tool conversa
     ])->and($input[1])->toBe(['type' => 'thought', 'signature' => 'sig_persist_777']);
 });
 
+test('it preserves anthropic thinking across a persisted tool conversation', function (): void {
+    $thinking = ['type' => 'thinking', 'thinking' => 'A random number.', 'signature' => 'sig_persist_888'];
+
+    $message = fn (array $content): array => [
+        'id' => 'msg_store',
+        'type' => 'message',
+        'role' => 'assistant',
+        'model' => 'claude-sonnet-4-6',
+        'content' => $content,
+        'stop_reason' => 'end_turn',
+        'usage' => ['input_tokens' => 10, 'output_tokens' => 5],
+    ];
+
+    Http::fake([
+        '*' => Http::sequence([
+            Http::response($message([$thinking, ['type' => 'tool_use', 'id' => 'toolu_123', 'name' => 'FixedNumberGenerator', 'input' => (object) []]])),
+            Http::response($message([['type' => 'text', 'text' => 'The number is 72019']])),
+            Http::response($message([['type' => 'text', 'text' => 'The second number is 99']])),
+        ]),
+    ]);
+
+    $user = (object) ['id' => 1];
+    $conversationId = (new DatabaseConversationStore)->storeConversation('user', $user->id, 'Tool conversation');
+
+    (new RememberingToolUsingAgent)->continue($conversationId, $user)->prompt('Generate a random number', provider: 'anthropic');
+
+    $record = DB::table('agent_conversation_messages')->where('role', 'assistant')->first();
+
+    expect(json_decode((string) $record->steps, true)[0]['tool_calls'][0])
+        ->toMatchArray(['thinking_blocks' => [$thinking]])
+        ->toHaveKey('thinking_fingerprint');
+
+    (new RememberingToolUsingAgent)->continue($conversationId, $user)->prompt('Generate another', provider: 'anthropic');
+
+    $recorded = Http::recorded();
+
+    expect($recorded[count($recorded) - 1][0]->data()['messages'][1]['content'][0])->toBe($thinking);
+});
+
 test('it stores a response built without steps as a single step of lists', function (): void {
     $store = new DatabaseConversationStore;
     $conversationId = $store->storeConversation('user', 1, 'Tool conversation');
