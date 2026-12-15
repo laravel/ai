@@ -3,8 +3,8 @@
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Gateway\Anthropic\AnthropicGateway;
-use Laravel\Ai\Messages\Message;
 use Laravel\Ai\Storage\DatabaseConversationStore;
+use Tests\Fixtures\Agents\RememberingStructuredApprovableAgent;
 use Tests\Fixtures\Agents\RememberingToolUsingAgent;
 use Tests\Fixtures\Tools\FixedNumberGenerator;
 use Tests\Fixtures\Tools\RandomNumberGenerator;
@@ -55,11 +55,11 @@ describe('after a turn that thought before its tool calls', function (): void {
         config(['ai.providers.another' => config('ai.providers.anthropic')]);
 
         $agent = new RememberingToolUsingAgent;
-        $history = (new DatabaseConversationStore)->getLatestConversationMessages($this->conversationId, 100)->all();
+        $history = (new DatabaseConversationStore)->getLatestConversationMessages($this->conversationId, $changed === 'a cut history' ? 1 : 100)->all();
 
         agent(
             $changed === 'instructions' ? 'Answer briefly.' : $agent->instructions(),
-            $changed === 'an earlier message' ? [new Message('user', 'Three numbers'), ...array_slice($history, 1)] : $history,
+            $history,
             $changed === 'tools' ? [new FixedNumberGenerator, new RandomNumberGenerator] : [new FixedNumberGenerator],
         )->prompt('Thanks', provider: $changed === 'the provider' ? 'another' : 'anthropic');
 
@@ -70,7 +70,7 @@ describe('after a turn that thought before its tool calls', function (): void {
         ['nothing', 2],
         ['instructions', 0],
         ['tools', 0],
-        ['an earlier message', 0],
+        ['a cut history', 0],
         ['the provider', 0],
     ]);
 });
@@ -105,6 +105,29 @@ test('a streamed step keeps its thinking on its tool call', function (): void {
 
     expect($steps[0]['tool_calls'][0]['thinking_blocks'])->toBe([['type' => 'thinking', 'thinking' => 'A number.', 'signature' => 'sig-streamed']])
         ->and($steps[0]['tool_calls'][0]['thinking_fingerprint'])->toBeString();
+});
+
+test('a synthetic structured output call is never replayed', function (): void {
+    config(['ai.providers.anthropic' => [...config('ai.providers.anthropic'), 'use_native_structured_output' => false]]);
+
+    Http::fake(['*' => Http::sequence([
+        $this->fakeThinkingResponse([
+            ['type' => 'thinking', 'thinking' => 'Seven.', 'signature' => 'sig-1'],
+            ['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'output_structured_data', 'input' => ['number' => 7]],
+        ]),
+        $this->fakeSyntheticStructuredResponse(['number' => 8]),
+    ])]);
+
+    $user = (object) ['id' => 1];
+    $conversationId = (new DatabaseConversationStore)->storeConversation('user', $user->id, 'Numbers');
+
+    (new RememberingStructuredApprovableAgent)->continue($conversationId, $user)->prompt('A number', provider: 'anthropic');
+    (new RememberingStructuredApprovableAgent)->continue($conversationId, $user)->prompt('Another', provider: 'anthropic');
+
+    expect(Http::recorded()->last()[0]->data()['messages'][1])->toBe([
+        'role' => 'assistant',
+        'content' => [['type' => 'text', 'text' => '{"number":7}']],
+    ]);
 });
 
 test('the fingerprint ignores key order and cache breakpoints, and nothing else', function (): void {
