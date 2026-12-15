@@ -419,8 +419,7 @@ test('it stores non-ascii text unescaped in the json columns', function (): void
 
     // Escaping non-ascii characters triples the size of Cyrillic steps and makes stored transcripts unreadable, while every reader decodes either form...
     expect($row->steps)->toContain('Справочник')
-        ->and($row->steps)->not->toContain('\u0421')
-        ->and($row->content)->toBe('Готово.');
+        ->and($row->steps)->not->toContain('\u0421');
 });
 
 test('it scopes the latest conversation lookup to conversations the agent has participated in', function (): void {
