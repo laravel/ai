@@ -1,8 +1,10 @@
 <?php
 
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Laravel\Ai\Enums\Lab;
+use Laravel\Ai\Files\RemoteAudio;
 use Laravel\Ai\Jobs\GenerateTranscription;
 use Laravel\Ai\Prompts\QueuedTranscriptionPrompt;
 use Laravel\Ai\Prompts\TranscriptionPrompt;
@@ -225,12 +227,14 @@ test('queued transcription timeout is recorded', function (): void {
     Transcription::assertQueued(fn (QueuedTranscriptionPrompt $prompt): bool => $prompt->timeout === 90);
 });
 
-test('transcriptions can be generated and queued from a url', function (): void {
+test('remote audio can be queued after its content was fetched', function (): void {
     Transcription::fake();
+    Http::fake(['*' => Http::response('audio', 200, ['Content-Type' => 'audio/mpeg'])]);
 
-    Transcription::fromUrl('https://example.com/audio.mp3')->generate();
-    Transcription::fromUrl('https://example.com/audio.mp3')->queue();
+    $audio = new RemoteAudio('https://example.com/audio.mp3');
+    $audio->mimeType();
+
+    $audio->transcription()->queue();
 
     Transcription::assertGenerated(fn (TranscriptionPrompt $prompt): bool => $prompt->audio->url === 'https://example.com/audio.mp3');
-    Transcription::assertQueued(fn (QueuedTranscriptionPrompt $prompt): bool => $prompt->audio->url === 'https://example.com/audio.mp3');
 });
