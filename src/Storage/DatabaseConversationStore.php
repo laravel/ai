@@ -311,8 +311,10 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
 
             $stored = Arr::except($toolCall->toArray(), ['reasoning_id', 'reasoning_summary', 'reasoning_encrypted_content']);
 
-            if ($toolCall->thoughtSignature === null) {
-                unset($stored['thought_signature']);
+            foreach (['thought_signature', 'thinking_blocks', 'thinking_fingerprint'] as $key) {
+                if ($stored[$key] === null) {
+                    unset($stored[$key]);
+                }
             }
 
             return [

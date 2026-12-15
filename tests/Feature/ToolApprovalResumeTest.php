@@ -464,21 +464,11 @@ test('a resume on a different provider falls back to the generic mapping instead
 
     expect($paused->hasPendingApprovals())->toBeTrue();
 
-    // Rewrite the paused row as if the pause had happened on a failover provider...
-    DB::table('agent_conversation_messages')
-        ->where('conversation_id', $paused->conversationId)
-        ->where('role', 'assistant')
-        ->get()
-        ->each(function ($row) {
-            $meta = json_decode($row->meta, true);
-            $meta['provider'] = 'openai';
-
-            DB::table('agent_conversation_messages')->where('id', $row->id)->update(['meta' => json_encode($meta)]);
-        });
+    Config::set('ai.providers.failover', config('ai.providers.anthropic'));
 
     (new RememberingApprovableAgent)
         ->continue($paused->conversationId, $user)
-        ->prompt(Decisions::from(['toolu_1' => true]), provider: 'anthropic');
+        ->prompt(Decisions::from(['toolu_1' => true]), provider: 'failover');
 
     $resumeMessages = collect(Http::recorded())->last()[0]->data()['messages'];
 

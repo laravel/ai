@@ -57,7 +57,7 @@ trait MapsMessages
         if ($message instanceof AssistantMessage && filled($message->replayBlocks)) {
             $mapped[] = [
                 'role' => 'assistant',
-                'content' => $this->ensureToolInputIsObject($message->replayBlocks),
+                'content' => $this->withoutDefaultCaller($this->ensureToolInputIsObject($message->replayBlocks)),
             ];
 
             return;

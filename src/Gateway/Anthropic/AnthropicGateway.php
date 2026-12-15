@@ -32,6 +32,7 @@ class AnthropicGateway implements Gateway, StepTextGateway
     use Concerns\MapsMessages;
     use Concerns\MapsTools;
     use Concerns\ParsesTextResponses;
+    use Concerns\ReplaysThinking;
     use HandlesFailoverErrors;
     use ParsesServerSentEvents;
 
@@ -63,6 +64,8 @@ class AnthropicGateway implements Gateway, StepTextGateway
 
         $body = $this->withContainer($body, $stepContext);
 
+        [$body, $fingerprint] = $this->replayStoredThinking($body, $messages, $provider);
+
         $response = $this->withErrorHandling(
             $provider->name(),
             fn () => $this->client($provider, $timeout)->post('messages', $body),
@@ -72,7 +75,7 @@ class AnthropicGateway implements Gateway, StepTextGateway
 
         $this->validateTextResponse($data);
 
-        return $this->parseTextResponse($data, $provider, filled($schema))->withRawResponse($response);
+        return $this->rememberThinking($this->parseTextResponse($data, $provider, filled($schema)), $fingerprint)->withRawResponse($response);
     }
 
     /**
@@ -102,6 +105,8 @@ class AnthropicGateway implements Gateway, StepTextGateway
 
         $body = $this->withEagerInputStreaming($this->withContainer($body, $stepContext));
 
+        [$body, $fingerprint] = $this->replayStoredThinking($body, $messages, $provider);
+
         $body['stream'] = true;
 
         $response = $this->withErrorHandling(
@@ -111,13 +116,15 @@ class AnthropicGateway implements Gateway, StepTextGateway
                 ->post('messages', $body),
         );
 
-        return yield from $this->processTextStream(
+        $step = yield from $this->processTextStream(
             $invocationId,
             $provider,
             $model,
             $response->getBody(),
             $this->pausedContent($messages),
         );
+
+        return $step instanceof StepResponse ? $this->rememberThinking($step, $fingerprint) : $step;
     }
 
     /**
