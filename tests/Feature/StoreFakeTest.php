@@ -16,6 +16,7 @@ use Laravel\Ai\Responses\Data\StoreDocument;
 use Laravel\Ai\Responses\Data\StoreFileCounts;
 use Laravel\Ai\Store;
 use Laravel\Ai\Stores;
+use PHPUnit\Framework\ExpectationFailedException;
 
 use function Illuminate\Support\days;
 
@@ -256,6 +257,33 @@ describe('file assertions', function (): void {
 
         $store->assertNotRemoved(fn ($fileId): bool => $fileId === 'file_456');
     });
+
+    test('can assert provider file ids added to and removed from store', function (): void {
+        Stores::fake();
+
+        $store = Stores::get('vs_123');
+
+        $store->add('file_123');
+        $store->add(new ProviderDocument('file_456'));
+        $store->remove('file_789');
+
+        $store->assertAdded('file_123');
+        $store->assertAdded('file_456');
+        $store->assertRemoved('file_789');
+
+        $store->assertNotAdded('file_789');
+        $store->assertNotRemoved('file_123');
+    });
+
+    test('asserting a provider file id was not added fails when it was added', function (): void {
+        Stores::fake();
+
+        $store = Stores::get('vs_123');
+
+        $store->add('file_123');
+
+        $store->assertNotAdded('file_123');
+    })->throws(ExpectationFailedException::class);
 });
 
 describe('listing documents', function (): void {
