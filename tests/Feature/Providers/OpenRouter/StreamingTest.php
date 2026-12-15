@@ -360,12 +360,12 @@ test('streamed steps expose the raw provider usage', function (array $finalChunk
 
     Http::fake([
         '*' => Http::response($this->ssePayload([
-            ['id' => 'gen-1', 'object' => 'chat.completion.chunk', 'model' => 'anthropic/claude-sonnet-4.6', 'choices' => [['index' => 0, 'delta' => ['role' => 'assistant', 'content' => 'Hi'], 'finish_reason' => null]]],
+            $this->chatChunk(['role' => 'assistant', 'content' => 'Hi']),
             ...$finalChunks,
         ])),
     ]);
 
-    iterator_to_array(agent()->stream('Hi', provider: 'openrouter'));
+    $this->collectStreamEvents();
 
     $usage = Event::dispatched(StepCompleted::class)->first()[0]->response->usage;
 
@@ -373,29 +373,32 @@ test('streamed steps expose the raw provider usage', function (array $finalChunk
         ->and($usage->raw['cost'])->toBe(0.00042)
         ->and($usage->raw['is_byok'])->toBeFalse();
 })->with([
-    'usage-only final chunk' => [[
-        ['id' => 'gen-1', 'object' => 'chat.completion.chunk', 'model' => 'anthropic/claude-sonnet-4.6', 'choices' => [['index' => 0, 'delta' => [], 'finish_reason' => 'stop']]],
-        ['id' => 'gen-1', 'object' => 'chat.completion.chunk', 'model' => 'anthropic/claude-sonnet-4.6', 'choices' => [], 'usage' => ['prompt_tokens' => 15, 'completion_tokens' => 3, 'cost' => 0.00042, 'is_byok' => false]],
-    ]],
-    'usage on finish chunk' => [[
-        ['id' => 'gen-1', 'object' => 'chat.completion.chunk', 'model' => 'anthropic/claude-sonnet-4.6', 'choices' => [['index' => 0, 'delta' => [], 'finish_reason' => 'stop']], 'usage' => ['prompt_tokens' => 15, 'completion_tokens' => 3, 'cost' => 0.00042, 'is_byok' => false]],
-    ]],
+    'usage-only final chunk' => fn () => [
+        $this->chatChunkFinish('stop'),
+        ['id' => 'chatcmpl-123', 'object' => 'chat.completion.chunk', 'model' => 'anthropic/claude-sonnet-4.6', 'choices' => [], 'usage' => ['prompt_tokens' => 15, 'completion_tokens' => 3, 'cost' => 0.00042, 'is_byok' => false]],
+    ],
+    'usage on finish chunk' => fn () => [
+        $this->chatChunkFinish('stop', ['prompt_tokens' => 15, 'completion_tokens' => 3, 'cost' => 0.00042, 'is_byok' => false]),
+    ],
 ]);
 
-test('streamed steps without a usage chunk have no raw usage', function (): void {
+test('streamed steps without a usage payload have no raw usage', function (array $finishChunk): void {
     Event::fake([StepCompleted::class]);
 
     Http::fake([
         '*' => Http::response($this->ssePayload([
-            ['id' => 'gen-1', 'object' => 'chat.completion.chunk', 'model' => 'anthropic/claude-sonnet-4.6', 'choices' => [['index' => 0, 'delta' => ['role' => 'assistant', 'content' => 'Hi'], 'finish_reason' => null]]],
-            ['id' => 'gen-1', 'object' => 'chat.completion.chunk', 'model' => 'anthropic/claude-sonnet-4.6', 'choices' => [['index' => 0, 'delta' => [], 'finish_reason' => 'stop']]],
+            $this->chatChunk(['role' => 'assistant', 'content' => 'Hi']),
+            $finishChunk,
         ])),
     ]);
 
-    iterator_to_array(agent()->stream('Hi', provider: 'openrouter'));
+    $this->collectStreamEvents();
 
     expect(Event::dispatched(StepCompleted::class)->first()[0]->response->usage->raw)->toBeNull();
-});
+})->with([
+    'no usage' => fn () => $this->chatChunkFinish('stop'),
+    'non-array usage' => fn () => [...$this->chatChunkFinish('stop'), 'usage' => 'unavailable'],
+]);
 
 test('streamed tool loop steps each keep their own raw usage', function (): void {
     Event::fake([StepCompleted::class]);
@@ -403,17 +406,18 @@ test('streamed tool loop steps each keep their own raw usage', function (): void
     Http::fake([
         '*' => Http::sequence([
             Http::response($this->ssePayload([
-                ['id' => 'gen-1', 'object' => 'chat.completion.chunk', 'model' => 'anthropic/claude-sonnet-4.6', 'choices' => [['index' => 0, 'delta' => ['role' => 'assistant', 'tool_calls' => [['index' => 0, 'id' => 'call_123', 'type' => 'function', 'function' => ['name' => 'FixedNumberGenerator', 'arguments' => '{}']]]], 'finish_reason' => null]]],
-                ['id' => 'gen-1', 'object' => 'chat.completion.chunk', 'model' => 'anthropic/claude-sonnet-4.6', 'choices' => [['index' => 0, 'delta' => [], 'finish_reason' => 'tool_calls']], 'usage' => ['prompt_tokens' => 10, 'completion_tokens' => 5, 'cost' => 0.001]],
+                $this->chatChunkToolCallStart(0, 'call_123', 'FixedNumberGenerator'),
+                $this->chatChunkToolCallDelta(0, '{}'),
+                $this->chatChunkFinish('tool_calls', ['prompt_tokens' => 10, 'completion_tokens' => 5, 'cost' => 0.001]),
             ])),
             Http::response($this->ssePayload([
-                ['id' => 'gen-2', 'object' => 'chat.completion.chunk', 'model' => 'anthropic/claude-sonnet-4.6', 'choices' => [['index' => 0, 'delta' => ['role' => 'assistant', 'content' => 'The number is 72019'], 'finish_reason' => null]]],
-                ['id' => 'gen-2', 'object' => 'chat.completion.chunk', 'model' => 'anthropic/claude-sonnet-4.6', 'choices' => [['index' => 0, 'delta' => [], 'finish_reason' => 'stop']], 'usage' => ['prompt_tokens' => 20, 'completion_tokens' => 10, 'cost' => 0.002]],
+                $this->chatChunk(['role' => 'assistant', 'content' => 'The number is 72019']),
+                $this->chatChunkFinish('stop', ['prompt_tokens' => 20, 'completion_tokens' => 10, 'cost' => 0.002]),
             ])),
         ]),
     ]);
 
-    $events = iterator_to_array(agent(tools: [new FixedNumberGenerator])->stream('Give me a number', provider: 'openrouter'), false);
+    $events = $this->collectStreamEvents(agent(tools: [new FixedNumberGenerator]));
 
     $costs = Event::dispatched(StepCompleted::class)->map(fn (array $call) => $call[0]->response->usage->raw['cost'])->values()->all();
     $streamEnd = array_values(array_filter($events, fn ($e): bool => $e instanceof StreamEnd))[0];
