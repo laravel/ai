@@ -20,7 +20,7 @@ test('provider tool output items land on the step', function (): void {
             'model' => 'gpt-5.4',
             'output' => [
                 ['type' => 'web_search_call', 'id' => 'ws_1', 'status' => 'completed', 'action' => ['type' => 'search', 'query' => 'laravel ai']],
-                ['type' => 'function_call', 'id' => 'fc_1', 'call_id' => 'call_1', 'name' => 'ignored', 'arguments' => '{}'],
+                ['type' => 'function_call', 'id' => 'fc_1', 'call_id' => 'call_1', 'name' => 'ignored', 'arguments' => '{}', 'status' => 'incomplete'],
                 ['type' => 'message', 'status' => 'completed', 'content' => [['type' => 'output_text', 'text' => 'Found it.']]],
             ],
             'usage' => ['input_tokens' => 1, 'output_tokens' => 1],
