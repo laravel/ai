@@ -63,7 +63,7 @@ trait HandlesTextStreaming
             $choice = $data['choices'][0] ?? null;
 
             if (! $choice) {
-                if (isset($data['usage'])) {
+                if (is_array($data['usage'] ?? null) && $data['usage'] !== []) {
                     $usage = $this->extractUsage($data);
                 }
 
@@ -165,7 +165,7 @@ trait HandlesTextStreaming
                 $finishReason = $choice['finish_reason'];
             }
 
-            if (isset($data['usage'])) {
+            if (is_array($data['usage'] ?? null) && $data['usage'] !== []) {
                 $usage = $this->extractUsage($data);
             }
         }

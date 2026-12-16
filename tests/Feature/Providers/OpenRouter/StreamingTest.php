@@ -426,3 +426,22 @@ test('streamed tool loop steps each keep their own raw usage', function (): void
         ->and($streamEnd->usage->inputTokens)->toBe(30)
         ->and($streamEnd->usage->raw)->toBeNull();
 });
+
+test('an empty usage chunk does not replace usage already received', function (): void {
+    Event::fake([StepCompleted::class]);
+
+    Http::fake([
+        '*' => Http::response($this->ssePayload([
+            $this->chatChunk(['role' => 'assistant', 'content' => 'Hi']),
+            $this->chatChunkFinish('stop', ['prompt_tokens' => 15, 'completion_tokens' => 3, 'cost' => 0.00042]),
+            ['id' => 'chatcmpl-123', 'object' => 'chat.completion.chunk', 'model' => 'anthropic/claude-sonnet-4.6', 'choices' => [], 'usage' => []],
+        ])),
+    ]);
+
+    $this->collectStreamEvents();
+
+    $usage = Event::dispatched(StepCompleted::class)->first()[0]->response->usage;
+
+    expect($usage->inputTokens)->toBe(15)
+        ->and($usage->raw['cost'])->toBe(0.00042);
+});

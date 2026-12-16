@@ -1,10 +1,12 @@
 <?php
 
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\HasProviderOptions;
 use Laravel\Ai\Enums\Lab;
+use Laravel\Ai\Events\StepCompleted;
 use Laravel\Ai\Exceptions\StreamErrorException;
 use Laravel\Ai\Promptable;
 use Laravel\Ai\Responses\AgentResponse;
@@ -498,3 +500,50 @@ test('streaming without a finish reason throws', function (): void {
 
     iterator_to_array(agent()->stream('Hi', provider: 'openai-compatible'));
 })->throws(StreamErrorException::class, 'The provider ended the stream without completing the step.');
+
+test('streamed steps expose the raw provider usage', function (): void {
+    Event::fake([StepCompleted::class]);
+
+    $chunk = fn (array $data): string => 'data: '.json_encode([
+        'id' => 'chatcmpl-123',
+        'object' => 'chat.completion.chunk',
+        'model' => 'local-model',
+        ...$data,
+    ]);
+
+    Http::fake(['*' => Http::response(implode("\n\n", [
+        $chunk(['choices' => [['index' => 0, 'delta' => ['role' => 'assistant', 'content' => 'Hello'], 'finish_reason' => null]]]),
+        $chunk(['choices' => [['index' => 0, 'delta' => [], 'finish_reason' => 'stop']]]),
+        $chunk(['choices' => [], 'usage' => ['prompt_tokens' => 15, 'completion_tokens' => 3, 'server_cost' => 0.0001]]),
+        $chunk(['choices' => [], 'usage' => []]),
+        'data: [DONE]',
+    ])."\n\n", 200, ['Content-Type' => 'text/event-stream'])]);
+
+    foreach (agent()->stream('Hello', provider: 'openai-compatible') as $event) {
+        // drain the stream
+    }
+
+    $usage = Event::dispatched(StepCompleted::class)->first()[0]->response->usage;
+
+    expect($usage->inputTokens)->toBe(15)
+        ->and($usage->raw)->toBe(['prompt_tokens' => 15, 'completion_tokens' => 3, 'server_cost' => 0.0001]);
+});
+
+test('text responses expose the raw usage payload', function (): void {
+    Http::fake(['*' => Http::response([
+        'id' => 'chatcmpl-1',
+        'object' => 'chat.completion',
+        'model' => 'local-model',
+        'choices' => [[
+            'index' => 0,
+            'message' => ['role' => 'assistant', 'content' => 'Hello'],
+            'finish_reason' => 'stop',
+        ]],
+        'usage' => ['prompt_tokens' => 100, 'completion_tokens' => 50, 'server_cost' => 0.0001],
+    ])]);
+
+    $response = agent()->prompt('Hello', provider: 'openai-compatible');
+
+    expect($response->steps->first()->usage->raw)->toBe(['prompt_tokens' => 100, 'completion_tokens' => 50, 'server_cost' => 0.0001])
+        ->and($response->usage->raw)->toBeNull();
+});

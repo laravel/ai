@@ -1,6 +1,8 @@
 <?php
 
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Laravel\Ai\Events\StepCompleted;
 use Laravel\Ai\Exceptions\StreamErrorException;
 use Laravel\Ai\Responses\Data\FinishReason;
 use Laravel\Ai\Streaming\Events\Error;
@@ -269,3 +271,70 @@ test('streaming without a finish reason throws', function (): void {
 
     $this->collectStreamEvents();
 })->throws(StreamErrorException::class, 'The provider ended the stream without completing the step.');
+
+test('streamed steps expose the raw provider usage', function (array $finalChunks): void {
+    Event::fake([StepCompleted::class]);
+
+    Http::fake([
+        '*' => Http::response($this->ssePayload([
+            ['id' => 'chatcmpl-123', 'object' => 'chat.completion.chunk', 'model' => 'deepseek-chat', 'choices' => [['index' => 0, 'delta' => ['role' => 'assistant', 'content' => 'Hi'], 'finish_reason' => null]]],
+            ...$finalChunks,
+        ]), 200, ['Content-Type' => 'text/event-stream']),
+    ]);
+
+    $this->collectStreamEvents();
+
+    $usage = Event::dispatched(StepCompleted::class)->first()[0]->response->usage;
+
+    expect($usage->inputTokens)->toBe(15)
+        ->and($usage->raw)->toBe(['prompt_tokens' => 15, 'completion_tokens' => 3, 'prompt_cache_hit_tokens' => 5, 'prompt_cache_miss_tokens' => 10]);
+})->with([
+    'usage-only final chunk' => [[
+        ['id' => 'chatcmpl-123', 'object' => 'chat.completion.chunk', 'model' => 'deepseek-chat', 'choices' => [['index' => 0, 'delta' => [], 'finish_reason' => 'stop']]],
+        ['id' => 'chatcmpl-123', 'object' => 'chat.completion.chunk', 'model' => 'deepseek-chat', 'choices' => [], 'usage' => ['prompt_tokens' => 15, 'completion_tokens' => 3, 'prompt_cache_hit_tokens' => 5, 'prompt_cache_miss_tokens' => 10]],
+    ]],
+    'usage on finish chunk' => [[
+        ['id' => 'chatcmpl-123', 'object' => 'chat.completion.chunk', 'model' => 'deepseek-chat', 'choices' => [['index' => 0, 'delta' => [], 'finish_reason' => 'stop']], 'usage' => ['prompt_tokens' => 15, 'completion_tokens' => 3, 'prompt_cache_hit_tokens' => 5, 'prompt_cache_miss_tokens' => 10]],
+    ]],
+]);
+
+test('an empty usage chunk does not replace usage already received', function (): void {
+    Event::fake([StepCompleted::class]);
+
+    Http::fake([
+        '*' => Http::response($this->ssePayload([
+            ['id' => 'chatcmpl-123', 'object' => 'chat.completion.chunk', 'model' => 'deepseek-chat', 'choices' => [['index' => 0, 'delta' => ['role' => 'assistant', 'content' => 'Hi'], 'finish_reason' => null]]],
+            ['id' => 'chatcmpl-123', 'object' => 'chat.completion.chunk', 'model' => 'deepseek-chat', 'choices' => [['index' => 0, 'delta' => [], 'finish_reason' => 'stop']], 'usage' => ['prompt_tokens' => 15, 'completion_tokens' => 3, 'prompt_cache_hit_tokens' => 5, 'prompt_cache_miss_tokens' => 10]],
+            ['id' => 'chatcmpl-123', 'object' => 'chat.completion.chunk', 'model' => 'deepseek-chat', 'choices' => [], 'usage' => []],
+        ]), 200, ['Content-Type' => 'text/event-stream']),
+    ]);
+
+    $this->collectStreamEvents();
+
+    $usage = Event::dispatched(StepCompleted::class)->first()[0]->response->usage;
+
+    expect($usage->inputTokens)->toBe(15)
+        ->and($usage->raw)->toBe(['prompt_tokens' => 15, 'completion_tokens' => 3, 'prompt_cache_hit_tokens' => 5, 'prompt_cache_miss_tokens' => 10]);
+});
+
+test('streamed steps without a usage payload have no raw usage', function (mixed $usage): void {
+    Event::fake([StepCompleted::class]);
+
+    Http::fake([
+        '*' => Http::response($this->ssePayload([
+            ['id' => 'chatcmpl-123', 'object' => 'chat.completion.chunk', 'model' => 'deepseek-chat', 'choices' => [['index' => 0, 'delta' => ['role' => 'assistant', 'content' => 'Hi'], 'finish_reason' => null]]],
+            ['id' => 'chatcmpl-123', 'object' => 'chat.completion.chunk', 'model' => 'deepseek-chat', 'choices' => [['index' => 0, 'delta' => [], 'finish_reason' => 'stop']], 'usage' => $usage],
+        ]), 200, ['Content-Type' => 'text/event-stream']),
+    ]);
+
+    $this->collectStreamEvents();
+
+    $usage = Event::dispatched(StepCompleted::class)->first()[0]->response->usage;
+
+    expect($usage->inputTokens)->toBe(0)
+        ->and($usage->raw)->toBeNull();
+})->with([
+    'null usage' => [null],
+    'non-array usage' => ['unavailable'],
+    'empty usage' => [[]],
+]);
