@@ -15,6 +15,8 @@ use Laravel\Ai\Classification\Boolean;
 use Laravel\Ai\Classification\Choice;
 use Laravel\Ai\Classification\Score;
 use Laravel\Ai\Embeddings;
+use Laravel\Ai\Enums\Lab;
+use Laravel\Ai\Exceptions\InsufficientCreditsException;
 use Laravel\Ai\Exceptions\InvalidApiKeyException;
 use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Exceptions\RateLimitedException;
@@ -427,13 +429,13 @@ test('streamed error responses keep the gateway message', function (string $mode
     'responses route' => ['mistral/magistral-small-2509', 400, ['error' => ['message' => 'mistral/magistral-small-2509 does not support tools.', 'type' => 'invalid_request_error', 'code' => 'invalid_request']]],
 ]);
 
-test('embeddings are sent to the gateway embeddings endpoint with Nova at 1024 dimensions by default', function (): void {
+test('embeddings are sent to the gateway embeddings endpoint with Nova at 1024 dimensions by default and returned in input order', function (): void {
     Http::fake(['*' => Http::response([
         'object' => 'list',
         'model' => 'amazon/nova-2-multimodal-embeddings',
         'data' => [
-            ['object' => 'embedding', 'index' => 0, 'embedding' => [0.1, 0.2]],
             ['object' => 'embedding', 'index' => 1, 'embedding' => [0.3, 0.4]],
+            ['object' => 'embedding', 'index' => 0, 'embedding' => [0.1, 0.2]],
         ],
         'usage' => ['prompt_tokens' => 4, 'total_tokens' => 4],
     ])]);
@@ -489,27 +491,41 @@ test('classification is sent to the Clef endpoint at the gateway root in the Clo
         ->and($response->meta->model)->toBe('cloudflare/clef-2');
 });
 
-test('classification images are sent inline and named images are labelled by position in the state', function (): void {
+test('classification images are sent inline with their options and named images are labelled by position in the state', function (string|array $state, array $expected): void {
     Http::fake(['*' => Http::response(['model' => 'cloudflare/clef-2', 'answers' => [], 'usage' => ['input_tokens' => 1, 'output_tokens' => 0]])]);
 
     $red = file_get_contents(__DIR__.'/../../../Fixtures/Images/red.png');
     $blue = file_get_contents(__DIR__.'/../../../Fixtures/Images/blue.jpg');
 
-    Classification::of('Product photos.', [
-        Image::fromPath(__DIR__.'/../../../Fixtures/Images/red.png'),
+    Classification::of($state, [
+        Image::fromPath(__DIR__.'/../../../Fixtures/Images/red.png')->withProviderOptions(fn (Lab|string $provider): array => $provider === Lab::LaravelCloud ? ['detail' => 'high'] : []),
         'back' => Image::fromPath(__DIR__.'/../../../Fixtures/Images/blue.jpg'),
     ])->question('color', new Boolean('Is the back blue?'))->classify(provider: 'laravel-cloud');
 
-    Http::assertSent(fn (Request $request): bool => $request['state'] === ['Product photos.', 'Image 2: back']
+    Http::assertSent(fn (Request $request): bool => $request['state'] === $expected
         && $request['images'] === [
-            ['content_type' => 'image/png', 'base64' => base64_encode($red)],
+            ['detail' => 'high', 'content_type' => 'image/png', 'base64' => base64_encode($red)],
             ['content_type' => 'image/jpeg', 'base64' => base64_encode($blue)],
         ]);
-});
+})->with([
+    'text state' => ['Product photos.', ['Product photos.', 'Image 2: back']],
+    'list state' => [['Product photos.', 'Uploaded today.'], ['Product photos.', 'Uploaded today.', 'Image 2: back']],
+    'structured state' => [['order' => 42], [['order' => 42], 'Image 2: back']],
+]);
 
-test('classification uses the gateway error handling', function (): void {
-    Http::fake(['*' => Http::response(['error' => ['code' => 'rate_limited']], 429)]);
+test('embeddings and classification use the gateway error handling', function (string $operation, int $status, array $body, array $headers, string $exception, int $requests): void {
+    Sleep::fake();
 
-    expect(fn () => Classification::of('Hi')->question('a', new Boolean('Is it?'))->classify(provider: 'laravel-cloud'))
-        ->toThrow(InvalidApiKeyException::class);
-});
+    Http::fake(['*' => Http::response($body, $status, $headers)]);
+
+    expect(fn () => $operation === 'embeddings'
+        ? Embeddings::for(['Hi'])->generate(provider: 'laravel-cloud')
+        : Classification::of('Hi')->question('a', new Boolean('Is it?'))->classify(provider: 'laravel-cloud'))
+        ->toThrow($exception);
+
+    Http::assertSentCount($requests);
+})->with(['embeddings', 'classification'])->with([
+    'failed auth lockout' => [429, ['error' => ['code' => 'rate_limited']], [], InvalidApiKeyException::class, 1],
+    'internal error' => [500, ['error' => ['code' => 'upstream_error']], ['Retry-After' => '1'], ProviderOverloadedException::class, 2],
+    'out of credits' => [402, ['error' => ['code' => 'payment_required']], [], InsufficientCreditsException::class, 1],
+]);

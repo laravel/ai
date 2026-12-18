@@ -48,7 +48,7 @@ class LaravelCloudOpenResponsesGateway extends OpenResponsesGateway implements E
         $data = $response->json();
 
         return (new EmbeddingsResponse(
-            (new Collection($data['data'] ?? []))->pluck('embedding')->all(),
+            (new Collection($data['data'] ?? []))->sortBy('index')->pluck('embedding')->values()->all(),
             new Usage($data['usage']['prompt_tokens'] ?? 0),
             new Meta($provider->name(), $model),
         ))->withRawResponse($response);

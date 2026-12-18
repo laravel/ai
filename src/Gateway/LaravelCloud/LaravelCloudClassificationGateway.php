@@ -6,6 +6,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\UploadedFile;
 use Laravel\Ai\Contracts\Gateway\ClassificationGateway;
 use Laravel\Ai\Contracts\Providers\ClassificationProvider;
+use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Files\File;
 use Laravel\Ai\Gateway\Concerns\AnswersQuestions;
 use Laravel\Ai\Gateway\Concerns\CreatesClient;
@@ -57,11 +58,14 @@ class LaravelCloudClassificationGateway implements ClassificationGateway
      */
     protected function mapImage(File|UploadedFile $attachment): array
     {
-        [, $content, $mime] = $this->resolveInlineImage($attachment, 'Laravel Cloud decisions', [
+        [$image, $content, $mime] = $this->resolveInlineImage($attachment, 'Laravel Cloud decisions', [
             'image/jpeg' => 'JPEG', 'image/png' => 'PNG', 'image/webp' => 'WebP',
         ]);
 
-        return ['content_type' => $mime, 'base64' => base64_encode($content)];
+        return array_merge($image->providerOptions(Lab::LaravelCloud), [
+            'content_type' => $mime,
+            'base64' => base64_encode($content),
+        ]);
     }
 
     /**
