@@ -107,7 +107,7 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
             'agent' => $agent,
             'role' => 'user',
             'content' => $message->content,
-            'attachments' => $message->attachments->toJson(JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'attachments' => $this->encoded($message->attachments),
             'steps' => '[]',
             'usage' => '[]',
             'meta' => '[]',
@@ -143,9 +143,9 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
             'role' => 'assistant',
             'content' => $this->contentFor($response, $steps),
             'attachments' => '[]',
-            'steps' => $steps->toJson(JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            'usage' => json_encode($response->usage, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            'meta' => json_encode($this->metaFor($response, $exception), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'steps' => $this->encoded($steps),
+            'usage' => $this->encoded($response->usage),
+            'meta' => $this->encoded($this->metaFor($response, $exception)),
             'status' => $this->statusFor($response, $exception),
         ]));
 
@@ -232,9 +232,9 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
 
         $this->table($this->messagesTable())->where('id', $paused->id)->update([
             'content' => $content,
-            'steps' => $steps->toJson(JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            'usage' => json_encode(TextUsage::fromArray($this->decoded($paused->usage))->add($response->usage), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            'meta' => json_encode($this->mergedMeta($paused, $response, $exception), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'steps' => $this->encoded($steps),
+            'usage' => $this->encoded(TextUsage::fromArray($this->decoded($paused->usage))->add($response->usage)),
+            'meta' => $this->encoded($this->mergedMeta($paused, $response, $exception)),
             'status' => $this->statusFor($response, $exception),
             'updated_at' => $now,
         ]);
@@ -356,7 +356,7 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
                 }
 
                 $this->table($this->messagesTable())->where('id', $record->id)->update([
-                    'steps' => $this->withoutReplayBlocks($steps)->toJson(JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    'steps' => $this->encoded($this->withoutReplayBlocks($steps)),
                 ]);
             });
     }
@@ -390,6 +390,14 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
     protected function decoded(?string $json): array
     {
         return is_array($decoded = json_decode($json ?? '', true)) ? $decoded : [];
+    }
+
+    /**
+     * Encode a value for a stored JSON column.
+     */
+    protected function encoded(mixed $value): string
+    {
+        return (string) json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     /**
@@ -672,7 +680,7 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
 
             $this->table($this->messagesTable())
                 ->where('id', $row->id)
-                ->update(['steps' => $steps->toJson(JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'updated_at' => now()]);
+                ->update(['steps' => $this->encoded($steps), 'updated_at' => now()]);
         });
     }
 
