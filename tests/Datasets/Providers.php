@@ -16,6 +16,7 @@ dataset('providers-with-urls', [
 ]);
 
 dataset('embedding-providers', [
+    'laravel-cloud' => ['laravel-cloud', 'LARAVEL_CLOUD_MODEL_GATEWAY_API_KEY', 1024],
     'openai' => ['openai', 'OPENAI_API_KEY', 1536],
     'voyageai' => ['voyageai', 'VOYAGEAI_API_KEY', 1024],
 ]);
@@ -69,6 +70,7 @@ dataset('reranking-providers', [
 
 dataset('classification-providers', [
     'gemini' => ['gemini', 'GEMINI_API_KEY'],
+    'laravel-cloud' => ['laravel-cloud', 'LARAVEL_CLOUD_MODEL_GATEWAY_API_KEY'],
     'openai' => ['openai', 'OPENAI_API_KEY'],
     'openrouter' => ['openrouter', 'OPENROUTER_API_KEY'],
     'typesafe' => ['typesafe', 'TYPESAFE_API_KEY'],
@@ -76,6 +78,7 @@ dataset('classification-providers', [
 
 dataset('classification-image-providers', [
     'gemini' => ['gemini', 'GEMINI_API_KEY'],
+    'laravel-cloud' => ['laravel-cloud', 'LARAVEL_CLOUD_MODEL_GATEWAY_API_KEY'],
     'openai' => ['openai', 'OPENAI_API_KEY'],
     'openrouter' => ['openrouter', 'OPENROUTER_API_KEY'],
     'typesafe' => ['typesafe', 'TYPESAFE_API_KEY'],
