@@ -214,7 +214,7 @@ class RememberConversation
      */
     protected function generateTitle(AgentPrompt $prompt): string
     {
-        if (! (bool) config('ai.conversations.generate_title', true)) {
+        if ($prompt->parentToolInvocationId !== null || ! (bool) config('ai.conversations.generate_title', true)) {
             return Str::limit($prompt->prompt, 50, preserveWords: true);
         }
 
