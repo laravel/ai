@@ -139,22 +139,37 @@ trait MapsAttachments
 
         foreach ($messages as $m => $message) {
             foreach ($message['content'] ?? [] as $b => $block) {
-                if (! isset($block['document']['name'])) {
-                    continue;
+                if (isset($block['document']['name'])) {
+                    $messages[$m]['content'][$b]['document']['name'] = $this->uniqueDocumentName($block['document']['name'], $used);
                 }
 
-                $base = $name = $block['document']['name'];
-
-                for ($suffix = 2; isset($used[strtolower($name)]); $suffix++) {
-                    $name = rtrim(substr($base, 0, 200 - strlen(" ({$suffix})")))." ({$suffix})";
+                foreach ($block['toolResult']['content'] ?? [] as $c => $part) {
+                    if (isset($part['document']['name'])) {
+                        $messages[$m]['content'][$b]['toolResult']['content'][$c]['document']['name'] = $this->uniqueDocumentName($part['document']['name'], $used);
+                    }
                 }
-
-                $used[strtolower($name)] = true;
-                $messages[$m]['content'][$b]['document']['name'] = $name;
             }
         }
 
         return $messages;
+    }
+
+    /**
+     * Number the given document name past every name already used, and mark the result as used.
+     *
+     * @param  array<string, true>  $used
+     */
+    protected function uniqueDocumentName(string $base, array &$used): string
+    {
+        $name = $base;
+
+        for ($suffix = 2; isset($used[strtolower($name)]); $suffix++) {
+            $name = rtrim(substr($base, 0, 200 - strlen(" ({$suffix})")))." ({$suffix})";
+        }
+
+        $used[strtolower($name)] = true;
+
+        return $name;
     }
 
     /**

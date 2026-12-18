@@ -154,3 +154,17 @@ dataset('reasoning-providers', [
     'open-responses' => ['open-responses', 'OPEN_RESPONSES_API_KEY', 'moonshotai/kimi-k3', []],
     'openrouter' => ['openrouter', 'OPENROUTER_API_KEY', 'anthropic/claude-haiku-4.5', ['reasoning' => ['max_tokens' => 2000]]],
 ]);
+
+dataset('tool-result-file-providers', [
+    'anthropic' => ['anthropic', 'ANTHROPIC_API_KEY', 'claude-haiku-4-5-20251001'],
+    'azure' => ['azure', 'AZURE_OPENAI_API_KEY', 'gpt-5.4-mini'],
+    'gemini' => ['gemini', 'GEMINI_API_KEY', 'gemini-3.1-flash-lite'],
+    'openai' => ['openai', 'OPENAI_API_KEY', 'gpt-6-luna'],
+    'xai' => ['xai', 'XAI_API_KEY', 'grok-4.20-non-reasoning'],
+]);
+
+dataset('tool-result-file-noting-providers', [
+    'gemini-2.5' => ['gemini', 'GEMINI_API_KEY', 'gemini-2.5-flash'],
+    'groq' => ['groq', 'GROQ_API_KEY', 'openai/gpt-oss-20b'],
+    'mistral' => ['mistral', 'MISTRAL_API_KEY', 'mistral-small-latest'],
+]);
