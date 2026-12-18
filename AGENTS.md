@@ -269,6 +269,20 @@ This is the source of truth for which capabilities each provider exposes. Each c
 
 ---
 
+### Laravel Cloud
+
+**API docs:** https://laravel.com/cloud/docs/model-gateway
+
+> Uses `Gateway\LaravelCloud\LaravelCloudGateway`, which sends Claude models to the gateway's Anthropic Messages endpoint and every other model statelessly to its Responses endpoint. The gateway accepts files only inline, and embeds Nova inputs as documents unless the caller passes `input_type: search_query` as a provider option.
+
+| Capability | Interface | API reference |
+|---|---|---|
+| Text generation & streaming | `TextProvider` | https://laravel.com/cloud/docs/model-gateway#api-formats |
+| Embeddings | `EmbeddingProvider` | https://laravel.com/cloud/docs/model-gateway#embedding-models |
+| Classification | `ClassificationProvider` | https://developers.cloudflare.com/workers-ai/models/clef-2/ |
+
+---
+
 ### OpenAI-Compatible
 
 > Generic provider for any endpoint speaking the OpenAI Chat Completions protocol (LM Studio, vLLM, LiteLLM, etc.). Configured with a `url` (`OPENAI_COMPATIBLE_URL`); uses `Gateway\OpenAiCompatible\OpenAiCompatibleGateway`.
