@@ -1,8 +1,10 @@
 <?php
 
 use Illuminate\Contracts\JsonSchema\JsonSchema;
+use Illuminate\Events\Dispatcher;
 use Laravel\Ai\Contracts\Tool;
 use Laravel\Ai\Gateway\OpenAiCompatible\Concerns\MapsChatCompletionTools;
+use Laravel\Ai\Providers\GroqProvider;
 use Laravel\Ai\Tools\Request;
 
 test('tool parameters are not wrapped in schema definition', function (): void {
@@ -12,7 +14,7 @@ test('tool parameters are not wrapped in schema definition', function (): void {
 
         public function map(array $tools): array
         {
-            return array_map($this->mapTool(...), $tools);
+            return $this->mapTools($tools, new GroqProvider([], new Dispatcher));
         }
     };
 
@@ -58,7 +60,7 @@ test('tool with empty schema includes parameters', function (): void {
 
         public function map(array $tools): array
         {
-            return array_map($this->mapTool(...), $tools);
+            return $this->mapTools($tools, new GroqProvider([], new Dispatcher));
         }
     };
 

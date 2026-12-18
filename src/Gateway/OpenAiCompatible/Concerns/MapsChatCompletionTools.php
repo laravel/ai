@@ -26,7 +26,7 @@ trait MapsChatCompletionTools
             if ($tool instanceof ProviderTool) {
                 $mapped[] = $this->mapProviderTool($tool, $provider);
             } elseif ($tool instanceof Tool) {
-                $mapped[] = $this->mapTool($tool);
+                $mapped[] = $this->mapTool($tool, $provider);
             }
         }
 
@@ -44,9 +44,9 @@ trait MapsChatCompletionTools
     /**
      * Map a regular tool to a Chat Completions function definition.
      */
-    protected function mapTool(Tool $tool): array
+    protected function mapTool(Tool $tool, Provider $provider): array
     {
-        $strict = Strict::isAppliedTo($tool) && $this->supportsStrictTools();
+        $strict = Strict::isAppliedTo($tool) && $this->supportsStrictTools($provider);
 
         $schema = $tool->schema(new JsonSchemaTypeFactory);
 
@@ -78,7 +78,7 @@ trait MapsChatCompletionTools
     /**
      * Determine if the provider honors the "strict" flag on function definitions.
      */
-    protected function supportsStrictTools(): bool
+    protected function supportsStrictTools(Provider $provider): bool
     {
         return false;
     }
