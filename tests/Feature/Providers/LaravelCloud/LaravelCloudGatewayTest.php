@@ -10,6 +10,13 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use Laravel\Ai\AiManager;
 use Laravel\Ai\Approvals\Decisions;
+use Laravel\Ai\Classification;
+use Laravel\Ai\Classification\Boolean;
+use Laravel\Ai\Classification\Choice;
+use Laravel\Ai\Classification\Score;
+use Laravel\Ai\Embeddings;
+use Laravel\Ai\Enums\Lab;
+use Laravel\Ai\Exceptions\InsufficientCreditsException;
 use Laravel\Ai\Exceptions\InvalidApiKeyException;
 use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Exceptions\RateLimitedException;
@@ -83,8 +90,8 @@ test('the laravel-cloud provider is configured with Claude defaults', function (
     $provider = app(AiManager::class)->textProvider('laravel-cloud');
 
     expect($provider)->toBeInstanceOf(LaravelCloudProvider::class)
-        ->and($provider->defaultTextModel())->toBe('anthropic/claude-sonnet-5')
-        ->and($provider->cheapestTextModel())->toBe('anthropic/claude-haiku-4-5')
+        ->and($provider->defaultTextModel())->toBe('anthropic/claude-sonnet-5-5')
+        ->and($provider->cheapestTextModel())->toBe('anthropic/claude-haiku-5-5')
         ->and($provider->smartestTextModel())->toBe('anthropic/claude-opus-5-5');
 });
 
@@ -420,4 +427,105 @@ test('streamed error responses keep the gateway message', function (string $mode
 })->with([
     'anthropic route' => ['claude-nonexistent-9', 404, ['type' => 'error', 'error' => ['type' => 'not_found_error', 'code' => 'unknown_model', 'message' => 'Unknown model "claude-nonexistent-9".']]],
     'responses route' => ['mistral/magistral-small-2509', 400, ['error' => ['message' => 'mistral/magistral-small-2509 does not support tools.', 'type' => 'invalid_request_error', 'code' => 'invalid_request']]],
+]);
+
+test('embeddings are sent to the gateway embeddings endpoint with Nova at 1024 dimensions by default and returned in input order', function (): void {
+    Http::fake(['*' => Http::response([
+        'object' => 'list',
+        'model' => 'amazon/nova-2-multimodal-embeddings',
+        'data' => [
+            ['object' => 'embedding', 'index' => 1, 'embedding' => [0.3, 0.4]],
+            ['object' => 'embedding', 'index' => 0, 'embedding' => [0.1, 0.2]],
+        ],
+        'usage' => ['prompt_tokens' => 4, 'total_tokens' => 4],
+    ])]);
+
+    $response = Embeddings::for(['Hello', 'World'])->generate(provider: 'laravel-cloud');
+
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://gateway.laravel.cloud/v1/openai/v1/embeddings'
+        && $request->hasHeader('Authorization', 'Bearer cloud-key')
+        && $request->data() === ['model' => 'amazon/nova-2-multimodal-embeddings', 'input' => ['Hello', 'World'], 'dimensions' => 1024]);
+
+    expect($response->embeddings)->toBe([[0.1, 0.2], [0.3, 0.4]])
+        ->and($response->usage->inputTokens)->toBe(4)
+        ->and($response->meta->provider)->toBe('laravel-cloud');
+});
+
+test('classification is sent to the Clef endpoint at the gateway root in the Cloudflare wire format', function (): void {
+    config(['ai.providers.laravel-cloud.url' => 'https://gateway.laravel.cloud/v1/openai/v1']);
+
+    Http::fake(['*' => Http::response([
+        'model' => 'cloudflare/clef-2',
+        'answers' => [
+            'urgent' => ['type' => 'noul', 'noul' => 0.9943],
+            'team' => ['type' => 'choice', 'choice' => 'technical', 'probabilities' => ['billing' => 0.0346, 'technical' => 0.9654], 'confidence' => 0.8664],
+            'severity' => ['type' => 'score', 'score' => 2.9464, 'legend' => ['0' => 'None', '1' => 'Minor', '2' => 'Major', '3' => 'Critical'], 'probabilities' => ['0' => 0.0011, '1' => 0.0014, '2' => 0.0475, '3' => 0.95], 'confidence' => 0.873],
+        ],
+        'usage' => ['input_tokens' => 303, 'output_tokens' => 0],
+    ])]);
+
+    $response = Classification::of('Checkout failing for everyone for an hour.')
+        ->questions([
+            'urgent' => new Boolean('Is this urgent?'),
+            'team' => new Choice('Which team?', ['billing' => 'Payments', 'technical' => 'Outages']),
+            'severity' => new Score('How severe?', ['None', 'Minor', 'Major', 'Critical']),
+        ])->classify(provider: 'laravel-cloud');
+
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://gateway.laravel.cloud/v1/cloudflare/v1/evaluate'
+        && $request->hasHeader('Authorization', 'Bearer cloud-key')
+        && $request->data() === [
+            'model' => 'cloudflare/clef-2',
+            'state' => 'Checkout failing for everyone for an hour.',
+            'questions' => [
+                'urgent' => ['type' => 'noul', 'instructions' => 'Is this urgent?'],
+                'team' => ['type' => 'choice', 'instructions' => 'Which team?', 'criteria' => ['billing' => 'Payments', 'technical' => 'Outages']],
+                'severity' => ['type' => 'score', 'instructions' => 'How severe?', 'criteria' => ['None', 'Minor', 'Major', 'Critical']],
+            ],
+        ]);
+
+    expect($response['urgent']->probability)->toBe(0.9943)
+        ->and($response['team']->choice)->toBe('technical')
+        ->and($response['severity']->score)->toBe(2.9464)
+        ->and($response['severity']->probabilities[3])->toBe(0.95)
+        ->and($response->usage->inputTokens)->toBe(303)
+        ->and($response->meta->model)->toBe('cloudflare/clef-2');
+});
+
+test('classification images are sent inline with their options and named images are labelled by position in the state', function (string|array $state, array $expected): void {
+    Http::fake(['*' => Http::response(['model' => 'cloudflare/clef-2', 'answers' => [], 'usage' => ['input_tokens' => 1, 'output_tokens' => 0]])]);
+
+    $red = file_get_contents(__DIR__.'/../../../Fixtures/Images/red.png');
+    $blue = file_get_contents(__DIR__.'/../../../Fixtures/Images/blue.jpg');
+
+    Classification::of($state, [
+        Image::fromPath(__DIR__.'/../../../Fixtures/Images/red.png')->withProviderOptions(fn (Lab|string $provider): array => $provider === Lab::LaravelCloud ? ['detail' => 'high'] : []),
+        'back' => Image::fromPath(__DIR__.'/../../../Fixtures/Images/blue.jpg'),
+    ])->question('color', new Boolean('Is the back blue?'))->classify(provider: 'laravel-cloud');
+
+    Http::assertSent(fn (Request $request): bool => $request['state'] === $expected
+        && $request['images'] === [
+            ['detail' => 'high', 'content_type' => 'image/png', 'base64' => base64_encode($red)],
+            ['content_type' => 'image/jpeg', 'base64' => base64_encode($blue)],
+        ]);
+})->with([
+    'text state' => ['Product photos.', ['Product photos.', 'Image 2: back']],
+    'list state' => [['Product photos.', 'Uploaded today.'], ['Product photos.', 'Uploaded today.', 'Image 2: back']],
+    'structured state' => [['order' => 42], [['order' => 42], 'Image 2: back']],
+]);
+
+test('embeddings and classification use the gateway error handling', function (string $operation, int $status, array $body, array $headers, string $exception, int $requests): void {
+    Sleep::fake();
+
+    Http::fake(['*' => Http::response($body, $status, $headers)]);
+
+    expect(fn () => $operation === 'embeddings'
+        ? Embeddings::for(['Hi'])->generate(provider: 'laravel-cloud')
+        : Classification::of('Hi')->question('a', new Boolean('Is it?'))->classify(provider: 'laravel-cloud'))
+        ->toThrow($exception);
+
+    Http::assertSentCount($requests);
+})->with(['embeddings', 'classification'])->with([
+    'failed auth lockout' => [429, ['error' => ['code' => 'rate_limited']], [], InvalidApiKeyException::class, 1],
+    'internal error' => [500, ['error' => ['code' => 'upstream_error']], ['Retry-After' => '1'], ProviderOverloadedException::class, 2],
+    'out of credits' => [402, ['error' => ['code' => 'payment_required']], [], InsufficientCreditsException::class, 1],
 ]);

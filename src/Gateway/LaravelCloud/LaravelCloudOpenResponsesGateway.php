@@ -4,6 +4,8 @@ namespace Laravel\Ai\Gateway\LaravelCloud;
 
 use Illuminate\Support\Collection;
 use InvalidArgumentException;
+use Laravel\Ai\Contracts\Gateway\EmbeddingGateway;
+use Laravel\Ai\Contracts\Providers\EmbeddingProvider;
 use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Files\ProviderDocument;
 use Laravel\Ai\Files\ProviderImage;
@@ -14,11 +16,43 @@ use Laravel\Ai\Gateway\TextGenerationOptions;
 use Laravel\Ai\Messages\AssistantMessage;
 use Laravel\Ai\Messages\Message;
 use Laravel\Ai\Providers\Provider;
+use Laravel\Ai\Responses\Data\Meta;
+use Laravel\Ai\Responses\Data\Usage;
+use Laravel\Ai\Responses\EmbeddingsResponse;
 
-class LaravelCloudOpenResponsesGateway extends OpenResponsesGateway
+class LaravelCloudOpenResponsesGateway extends OpenResponsesGateway implements EmbeddingGateway
 {
     use Concerns\HandlesLaravelCloudErrors;
     use Concerns\ResolvesLaravelCloudUrl;
+
+    /**
+     * {@inheritdoc}
+     */
+    public function generateEmbeddings(
+        EmbeddingProvider $provider,
+        string $model,
+        array $inputs,
+        int $dimensions,
+        int $timeout = 30,
+        array $providerOptions = [],
+    ): EmbeddingsResponse {
+        $response = $this->withErrorHandling(
+            $provider->name(),
+            fn () => $this->client($provider, $timeout)->post('embeddings', array_merge($providerOptions, [
+                'model' => $model,
+                'input' => $inputs,
+                'dimensions' => $dimensions,
+            ])),
+        );
+
+        $data = $response->json();
+
+        return (new EmbeddingsResponse(
+            (new Collection($data['data'] ?? []))->sortBy('index')->pluck('embedding')->values()->all(),
+            new Usage($data['usage']['prompt_tokens'] ?? 0),
+            new Meta($provider->name(), $model),
+        ))->withRawResponse($response);
+    }
 
     /**
      * Get the base URL for the gateway's Open Responses endpoint.
