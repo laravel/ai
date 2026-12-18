@@ -205,6 +205,7 @@ class AzureOpenAiProvider extends Provider implements EmbeddingProvider, FilePro
             'api_version' => $this->config['api_version'] ?? '2025-04-01-preview',
             'store' => $this->config['store'] ?? true,
             'headers' => $this->config['headers'] ?? [],
+            'http_options' => $this->config['http_options'] ?? [],
         ];
     }
 

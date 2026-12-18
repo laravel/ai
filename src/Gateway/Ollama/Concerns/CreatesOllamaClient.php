@@ -22,6 +22,7 @@ trait CreatesOllamaClient
             filled($key) ? ['Authorization' => 'Bearer '.$key] : [],
             $provider->additionalConfiguration()['headers'] ?? [],
             $timeout ?? 60,
+            options: $provider->additionalConfiguration()['http_options'] ?? [],
         );
     }
 

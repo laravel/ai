@@ -93,6 +93,7 @@ class GeminiFileGateway implements FileGateway
             $provider->additionalConfiguration()['headers'] ?? [],
             timeout: null,
             throw: false,
+            options: $provider->additionalConfiguration()['http_options'] ?? [],
         );
     }
 

@@ -40,9 +40,10 @@ trait CreatesBedrockClient
             ...$this->resolveAuthConfig($credentials, $config, $timeout),
         ];
 
-        if ($timeout) {
-            $clientConfig['http'] = ['timeout' => $timeout];
-        }
+        $clientConfig['http'] = [
+            ...$config['http_options'] ?? [],
+            ...$timeout ? ['timeout' => $timeout] : [],
+        ];
 
         $client = new BedrockRuntimeClient($clientConfig);
 
@@ -154,9 +155,10 @@ trait CreatesBedrockClient
             ...$this->resolveSourceAuthConfig($credentials, $config),
         ];
 
-        if ($timeout) {
-            $clientConfig['http'] = ['timeout' => $timeout];
-        }
+        $clientConfig['http'] = [
+            ...$config['http_options'] ?? [],
+            ...$timeout ? ['timeout' => $timeout] : [],
+        ];
 
         return new StsClient($clientConfig);
     }
