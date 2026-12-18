@@ -23,7 +23,17 @@ class PendingApproval implements Arrayable
      */
     public static function isPending(array $toolCall): bool
     {
-        return array_key_exists('approval_reason', $toolCall) && ! static::isAnswered($toolCall);
+        return array_key_exists('approval_reason', $toolCall) && ! static::isAnswered($toolCall) && ! static::isClaimed($toolCall);
+    }
+
+    /**
+     * Determine whether a resume has claimed a stored tool call to run it.
+     *
+     * @param  array<string, mixed>  $toolCall
+     */
+    public static function isClaimed(array $toolCall): bool
+    {
+        return array_key_exists('claimed_at', $toolCall);
     }
 
     /**

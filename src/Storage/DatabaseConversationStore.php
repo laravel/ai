@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Laravel\Ai\Approvals\PendingApproval;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Contracts\ClaimsApprovals;
 use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Ai\Contracts\PaginatesConversations;
 use Laravel\Ai\Contracts\ResolvesPendingApprovals;
@@ -34,7 +35,7 @@ use Laravel\Ai\Responses\StructuredAgentResponse;
 use Laravel\Ai\Streaming\Events\TextDelta;
 use Throwable;
 
-class DatabaseConversationStore implements ConversationStore, PaginatesConversations, ResolvesPendingApprovals, VerifiesConversationOwnership
+class DatabaseConversationStore implements ClaimsApprovals, ConversationStore, PaginatesConversations, ResolvesPendingApprovals, VerifiesConversationOwnership
 {
     /**
      * Create a new conversation store instance.
@@ -403,6 +404,19 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
     }
 
     /**
+     * Get the IDs of a stored row's gated tool calls that no result has answered yet, whether or not a resume claimed them.
+     *
+     * @return array<int, string>
+     */
+    protected function unansweredCallIds(object $record): array
+    {
+        return $this->decodedSteps($record)->flatMap(fn (array $step) => $step['tool_calls'])
+            ->filter(fn (array $toolCall): bool => array_key_exists('approval_reason', $toolCall) && ! PendingApproval::isAnswered($toolCall))
+            ->pluck('id')
+            ->all();
+    }
+
+    /**
      * Get the IDs of a stored row's tool calls that were gated behind an approval.
      *
      * @return array<int, string>
@@ -507,14 +521,14 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
             $content = $step['content'];
 
             $replayed = collect($step['tool_calls'])
-                ->filter(fn (array $toolCall) => $failed || PendingApproval::isAnswered($toolCall) || in_array($toolCall['id'] ?? null, $pending, true))
+                ->filter(fn (array $toolCall) => $failed || PendingApproval::isAnswered($toolCall) || PendingApproval::isClaimed($toolCall) || in_array($toolCall['id'] ?? null, $pending, true))
                 ->values();
 
             $toolCalls = $replayed->map(ToolCall::fromArray(...));
 
-            // A failed turn died with calls it never answered, so the model is told which one it may have run rather than shown a call with no result...
+            // A failed turn, or a resume that claimed a call and never recorded its result, may have run it, so the model is told so rather than shown a call with no result...
             $toolResults = $replayed
-                ->filter(fn (array $toolCall) => PendingApproval::isAnswered($toolCall) || $failed)
+                ->filter(fn (array $toolCall) => PendingApproval::isAnswered($toolCall) || PendingApproval::isClaimed($toolCall) || $failed)
                 ->map(fn (array $toolCall) => PendingApproval::isAnswered($toolCall) ? ToolResult::fromArray($toolCall) : $this->interruptedResultFor($toolCall))
                 ->values();
 
@@ -646,7 +660,7 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
                 ->lockForUpdate()
                 ->get();
 
-            $row = $paused->first(fn ($record) => array_intersect($this->pausedCallIds($record), $resultIds) !== []);
+            $row = $paused->first(fn ($record) => array_intersect($this->unansweredCallIds($record), $resultIds) !== []);
 
             if ($row === null) {
                 throw new ApprovalMismatchException(
@@ -673,6 +687,47 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
             $this->table($this->messagesTable())
                 ->where('id', $row->id)
                 ->update(['steps' => $steps->toJson(JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'updated_at' => now()]);
+        });
+    }
+
+    /**
+     * Claim the paused turn's tool calls for one resume before any of them runs, so a concurrent resume cannot run them again.
+     *
+     * @param  array<int, string>  $toolCallIds
+     *
+     * @throws ApprovalMismatchException when another resume already claimed or answered the calls
+     */
+    public function claimApprovals(string $conversationId, array $toolCallIds): void
+    {
+        DB::connection($this->connection)->transaction(function () use ($conversationId, $toolCallIds) {
+            $row = $this->assistantRows($conversationId)
+                ->where('status', MessageStatus::Paused)
+                ->lockForUpdate()
+                ->get()
+                ->first(fn ($record) => array_intersect($this->gatedCallIds($record), $toolCallIds) !== []);
+
+            $claimed = $row === null ? [] : array_values(array_intersect($this->gatedCallIds($row), $toolCallIds));
+
+            if ($row === null || array_diff($claimed, $this->pausedCallIds($row)) !== []) {
+                throw new ApprovalMismatchException(
+                    'The tool calls were already claimed by another resume.',
+                    $row === null ? collect() : $this->pendingApprovalsIn($row),
+                );
+            }
+
+            $claimedAt = now()->toIso8601String();
+
+            $steps = $this->decodedSteps($row)->map(function (array $step) use ($claimed, $claimedAt): array {
+                $step['tool_calls'] = array_map(fn (array $toolCall): array => in_array($toolCall['id'] ?? null, $claimed, true)
+                    ? [...$toolCall, 'claimed_at' => $claimedAt]
+                    : $toolCall, $step['tool_calls']);
+
+                return $step;
+            });
+
+            $this->table($this->messagesTable())
+                ->where('id', $row->id)
+                ->update(['steps' => $steps->toJson(), 'updated_at' => now()]);
         });
     }
 
