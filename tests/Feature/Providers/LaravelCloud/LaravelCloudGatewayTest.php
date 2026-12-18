@@ -88,8 +88,8 @@ test('the laravel-cloud provider is configured with Claude defaults', function (
     $provider = app(AiManager::class)->textProvider('laravel-cloud');
 
     expect($provider)->toBeInstanceOf(LaravelCloudProvider::class)
-        ->and($provider->defaultTextModel())->toBe('anthropic/claude-sonnet-5')
-        ->and($provider->cheapestTextModel())->toBe('anthropic/claude-haiku-4-5')
+        ->and($provider->defaultTextModel())->toBe('anthropic/claude-sonnet-5-5')
+        ->and($provider->cheapestTextModel())->toBe('anthropic/claude-haiku-5-5')
         ->and($provider->smartestTextModel())->toBe('anthropic/claude-opus-5-5');
 });
 

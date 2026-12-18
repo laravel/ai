@@ -50,7 +50,7 @@ class LaravelCloudProvider extends Provider implements ClassificationProvider, E
      */
     public function defaultTextModel(): string
     {
-        return $this->config['models']['text']['default'] ?? 'anthropic/claude-sonnet-5';
+        return $this->config['models']['text']['default'] ?? 'anthropic/claude-sonnet-5-5';
     }
 
     /**
@@ -58,7 +58,7 @@ class LaravelCloudProvider extends Provider implements ClassificationProvider, E
      */
     public function cheapestTextModel(): string
     {
-        return $this->config['models']['text']['cheapest'] ?? 'anthropic/claude-haiku-4-5';
+        return $this->config['models']['text']['cheapest'] ?? 'anthropic/claude-haiku-5-5';
     }
 
     /**
