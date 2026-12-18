@@ -541,6 +541,35 @@ test('streaming multi-step tool calls emit tool input, call, and result events',
         ->and($stream->text)->toBe('Result is 72019');
 });
 
+test('streamed tool calls run when reasoning follows them in the completed response', function (): void {
+    Http::fake([
+        '*' => Http::sequence([
+            Http::response(openResponsesStream([
+                ['type' => 'response.created', 'response' => ['id' => 'resp_1', 'model' => 'local-model']],
+                ['type' => 'response.output_item.added', 'output_index' => 0, 'item' => ['type' => 'function_call', 'id' => 'fc_1', 'call_id' => 'call_1', 'name' => 'FixedNumberGenerator']],
+                ['type' => 'response.function_call_arguments.done', 'output_index' => 0, 'item_id' => 'fc_1', 'arguments' => '{}'],
+                ['type' => 'response.completed', 'response' => openResponsesBody([
+                    ['type' => 'function_call', 'id' => 'fc_1', 'call_id' => 'call_1', 'name' => 'FixedNumberGenerator', 'arguments' => '{}', 'status' => 'completed'],
+                    ['type' => 'reasoning', 'id' => 'rs_1', 'status' => 'completed', 'summary' => []],
+                ])],
+            ]), 200, ['Content-Type' => 'text/event-stream']),
+            Http::response(openResponsesStream([
+                ['type' => 'response.created', 'response' => ['id' => 'resp_2', 'model' => 'local-model']],
+                ['type' => 'response.output_text.delta', 'delta' => 'Result is 72019'],
+                ['type' => 'response.completed', 'response' => openResponsesText('Result is 72019')],
+            ]), 200, ['Content-Type' => 'text/event-stream']),
+        ]),
+    ]);
+
+    $stream = agent(tools: [new FixedNumberGenerator])->stream('Generate a number', provider: Lab::OpenResponses);
+    $events = collect(iterator_to_array($stream, false));
+
+    expect($events->whereInstanceOf(ToolResultEvent::class))->toHaveCount(1)
+        ->and($stream->text)->toBe('Result is 72019');
+
+    Http::assertSentCount(2);
+});
+
 test('custom headers, tool choice, and on-demand Ai::build work for open-responses', function (): void {
     Http::fake([
         '*' => Http::sequence([

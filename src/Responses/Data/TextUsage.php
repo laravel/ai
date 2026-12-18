@@ -10,7 +10,6 @@ readonly class TextUsage extends Usage
      * @param  int|null  $cacheReadInputTokens  Subset of the input tokens read from a prompt cache, or null when unreported.
      * @param  int|null  $cacheWriteInputTokens  Subset of the input tokens written to a prompt cache, or null when unreported.
      * @param  int|null  $reasoningTokens  Subset of the output tokens spent on reasoning, or null when unreported.
-     * @param  array<string, mixed>|null  $raw  The usage payload exactly as the provider reported it, or null when unavailable or combined.
      */
     public function __construct(
         int $inputTokens = 0,
@@ -18,7 +17,6 @@ readonly class TextUsage extends Usage
         public ?int $cacheReadInputTokens = null,
         public ?int $cacheWriteInputTokens = null,
         public ?int $reasoningTokens = null,
-        public ?array $raw = null,
     ) {
         parent::__construct($inputTokens, $outputTokens);
     }

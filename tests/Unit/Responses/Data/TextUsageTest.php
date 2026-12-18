@@ -9,8 +9,7 @@ test('usage defaults to zero tokens and unreported details', function (): void {
         ->and($usage->outputTokens)->toBe(0)
         ->and($usage->cacheReadInputTokens)->toBeNull()
         ->and($usage->cacheWriteInputTokens)->toBeNull()
-        ->and($usage->reasoningTokens)->toBeNull()
-        ->and($usage->raw)->toBeNull();
+        ->and($usage->reasoningTokens)->toBeNull();
 });
 
 test('usage derives totals from the inclusive input and output counts', function (): void {
@@ -55,14 +54,4 @@ test('usage to array serializes every count', function (): void {
         'cache_write_input_tokens' => 25,
         'reasoning_tokens' => null,
     ])->and($usage->jsonSerialize())->toBe($usage->toArray());
-});
-
-test('usage add drops the raw provider payload', function (): void {
-    $combined = (new TextUsage(1, 1, raw: ['cost' => 0.1]))->add(new TextUsage(1, 1, raw: ['cost' => 0.2]));
-
-    expect($combined->raw)->toBeNull();
-});
-
-test('usage to array leaves out the raw provider payload', function (): void {
-    expect((new TextUsage(1, 1, raw: ['cost' => 0.1]))->toArray())->not->toHaveKey('raw');
 });
