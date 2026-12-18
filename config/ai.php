@@ -42,6 +42,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Tool Approvals
+    |--------------------------------------------------------------------------
+    |
+    | When enabled, tool approval requests sent to stateless Vercel and AG-UI
+    | clients are signed with your application key, and an approval whose
+    | signature does not match the tool call the server issued is dropped.
+    |
+    */
+
+    'approvals' => [
+        'sign' => env('AI_SIGN_APPROVALS', false),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | AI Providers
     |--------------------------------------------------------------------------
     |
