@@ -318,7 +318,7 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
             return [
                 ...$stored,
                 ...$reasons->has($toolCall->id) ? ['approval_reason' => $reasons[$toolCall->id]] : [],
-                ...$result === null ? [] : Arr::only($result->toArray(), ['result', 'denied', 'failed']),
+                ...$result === null ? [] : Arr::only($result->toArray(), ['result', 'denied', 'failed', 'sub_conversation_id']),
             ];
         })->values()->all();
     }

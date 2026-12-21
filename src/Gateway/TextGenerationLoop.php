@@ -684,7 +684,7 @@ class TextGenerationLoop
             try {
                 yield from $this->preliminaryToolResults($events, $toolCall, $invocationId);
 
-                $toolResults[] = $this->recordedToolResult($this->toolResult($toolCall, $events->getReturn()), $context);
+                $toolResults[] = $this->recordedToolResult($this->toolResult($toolCall, $events->getReturn(), tool: $tool), $context);
             } catch (ToolExecutionException $exception) {
                 $toolResults[] = $this->recordedToolResult($this->failedToolResult($toolCall, $exception), $context);
             }
@@ -849,7 +849,7 @@ class TextGenerationLoop
     protected function executedToolResult(ToolCall $toolCall, Tool $tool, ?RunContext $context = null): ToolResult
     {
         try {
-            return $this->toolResult($toolCall, $this->executeTool($tool, $toolCall->arguments, $toolCall->id, $context));
+            return $this->toolResult($toolCall, $this->executeTool($tool, $toolCall->arguments, $toolCall->id, $context), tool: $tool);
         } catch (ToolExecutionException $exception) {
             return $this->failedToolResult($toolCall, $exception);
         }
@@ -878,7 +878,7 @@ class TextGenerationLoop
     /**
      * Create a tool result for the given tool call.
      */
-    protected function toolResult(ToolCall $toolCall, mixed $result, bool $failed = false): ToolResult
+    protected function toolResult(ToolCall $toolCall, mixed $result, bool $failed = false, ?Tool $tool = null): ToolResult
     {
         return new ToolResult(
             $toolCall->id,
@@ -887,6 +887,7 @@ class TextGenerationLoop
             $result,
             $toolCall->resultId,
             failed: $failed,
+            subConversationId: $tool instanceof AgentTool ? $tool->conversationId() : null,
         );
     }
 
