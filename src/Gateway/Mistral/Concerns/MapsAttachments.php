@@ -11,6 +11,7 @@ use Laravel\Ai\Files\Base64Image;
 use Laravel\Ai\Files\Document;
 use Laravel\Ai\Files\File;
 use Laravel\Ai\Files\LocalImage;
+use Laravel\Ai\Files\ProviderDocument;
 use Laravel\Ai\Files\RemoteDocument;
 use Laravel\Ai\Files\RemoteImage;
 use Laravel\Ai\Files\StoredImage;
@@ -54,6 +55,10 @@ trait MapsAttachments
                 $attachment instanceof UploadedFile && $this->isImage($attachment) => [
                     'type' => 'image_url',
                     'image_url' => ['url' => 'data:'.$attachment->getClientMimeType().';base64,'.base64_encode($attachment->get())],
+                ],
+                $attachment instanceof ProviderDocument => [
+                    'type' => 'file',
+                    'file_id' => $attachment->id,
                 ],
                 $attachment instanceof RemoteDocument => [
                     'type' => 'document_url',

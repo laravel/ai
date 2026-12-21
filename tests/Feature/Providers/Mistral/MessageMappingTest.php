@@ -141,6 +141,23 @@ test('local image attachment without explicit mime type detects mime from file',
     });
 });
 
+test('provider document maps to a file chunk', function (): void {
+    Http::fake(['*' => $this->fakeTextResponse()]);
+
+    agent()->prompt(
+        'What is in this document?',
+        attachments: [Document::fromId('file-123')],
+        provider: 'mistral',
+    );
+
+    $content = collect(sentRequest()['messages'])->firstWhere('role', 'user')['content'];
+
+    expect(collect($content)->firstWhere('type', 'file'))->toBe([
+        'type' => 'file',
+        'file_id' => 'file-123',
+    ]);
+});
+
 test('remote document maps to document url', function (): void {
     Http::fake(['*' => $this->fakeTextResponse('I see a document')]);
 
