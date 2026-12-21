@@ -3,6 +3,12 @@
 namespace Laravel\Ai\Gateway\OpenAi\Concerns;
 
 use Illuminate\Support\Arr;
+use InvalidArgumentException;
+use Laravel\Ai\Files\Document;
+use Laravel\Ai\Files\Image;
+use Laravel\Ai\Files\ProviderDocument;
+use Laravel\Ai\Files\RemoteDocument;
+use Laravel\Ai\Gateway\Concerns\MapsToolResultAttachments;
 use Laravel\Ai\Messages\AssistantMessage;
 use Laravel\Ai\Messages\Message;
 use Laravel\Ai\Messages\MessageRole;
@@ -10,9 +16,12 @@ use Laravel\Ai\Messages\ToolResultMessage;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Providers\Provider;
 use Laravel\Ai\Responses\Data\ToolCall;
+use Laravel\Ai\Responses\Data\ToolResult;
 
 trait MapsMessages
 {
+    use MapsToolResultAttachments;
+
     /**
      * Map the given Laravel messages to OpenAI Responses API input format.
      */
@@ -33,7 +42,7 @@ trait MapsMessages
             match ($message->role) {
                 MessageRole::User => $this->mapUserMessage($message, $input, $provider),
                 MessageRole::Assistant => $this->mapAssistantMessage($message, $input, $provider),
-                MessageRole::ToolResult => $this->mapToolResultMessage($message, $input),
+                MessageRole::ToolResult => $this->mapToolResultMessage($message, $input, $provider),
             };
         }
 
@@ -149,18 +158,76 @@ trait MapsMessages
     /**
      * Map a tool result message to OpenAI format.
      */
-    protected function mapToolResultMessage(ToolResultMessage|Message $message, array &$input): void
+    protected function mapToolResultMessage(ToolResultMessage|Message $message, array &$input, Provider $provider): void
     {
         if (! $message instanceof ToolResultMessage) {
             return;
         }
 
         foreach ($message->toolResults as $toolResult) {
-            $input[] = [
-                'type' => 'function_call_output',
-                'call_id' => $toolResult->resultId,
-                'output' => $toolResult->text(),
-            ];
+            $input[] = $this->mapFunctionCallOutput($toolResult, $provider);
         }
+    }
+
+    /**
+     * Throw for a document OpenAI file inputs don't take; one sent by ID or URL is only checked when it declares a type.
+     */
+    protected function ensureToolResultDocumentType(Image|Document $file): void
+    {
+        if (! $file instanceof Document) {
+            return;
+        }
+
+        if ($file instanceof RemoteDocument || $file instanceof ProviderDocument) {
+            $mime = $file->mime === null ? null : strtolower(trim((string) strtok($file->mime, ';')));
+
+            if ($mime === null) {
+                return;
+            }
+        } else {
+            $mime = $file->mimeType();
+        }
+
+        $accepted = in_array($mime, [
+            'application/pdf',
+            'application/json',
+            'application/xml',
+            'application/javascript',
+            'application/rtf',
+            'application/msword',
+            'application/vnd.ms-excel',
+            'application/vnd.ms-powerpoint',
+            'application/vnd.oasis.opendocument.text',
+        ], true) || (is_string($mime) && ! str_contains($mime, ';') && (
+            str_starts_with($mime, 'text/')
+            || str_starts_with($mime, 'application/vnd.openxmlformats-officedocument.')
+        ));
+
+        if (! $accepted) {
+            throw new InvalidArgumentException('OpenAI can\'t take ['.($mime ?? 'unknown').'] documents.');
+        }
+    }
+
+    /**
+     * Map a tool result to an OpenAI function call output, with the files the tool returned.
+     */
+    protected function mapFunctionCallOutput(ToolResult $toolResult, Provider $provider): array
+    {
+        return [
+            'type' => 'function_call_output',
+            'call_id' => $toolResult->resultId,
+            'output' => $toolResult->attachments === []
+                ? $toolResult->text()
+                : $this->mapToolResultParts(
+                    $toolResult,
+                    fn (string $text): array => ['type' => 'input_text', 'text' => $text],
+                    function ($file) use ($provider): array {
+                        $this->ensureToolResultImageType($file);
+                        $this->ensureToolResultDocumentType($file);
+
+                        return $this->mapAttachments(collect([$file]), $provider)[0];
+                    },
+                ),
+        ];
     }
 }
