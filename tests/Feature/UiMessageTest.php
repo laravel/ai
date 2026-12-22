@@ -480,7 +480,7 @@ describe('hydrating useChat from stored messages', function () {
         ]);
 
         expect($ui[0]['parts'][0]['state'])->toBe('approval-requested')
-            ->and($ui[0]['parts'][0]['approval'])->toBe(['id' => 'call-1', 'reason' => 'Deletes a file.']);
+            ->and($ui[0]['parts'][0]['approval'])->toBe(['id' => 'call-1', 'requestReason' => 'Deletes a file.']);
     });
 
     test('a denied tool call hydrates as output-denied', function () {
