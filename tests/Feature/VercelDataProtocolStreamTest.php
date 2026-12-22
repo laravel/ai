@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Exceptions;
+use Laravel\Ai\Approvals\ApprovalSignature;
 use Laravel\Ai\Approvals\PendingApproval;
 use Laravel\Ai\Exceptions\StreamErrorException;
 use Laravel\Ai\Responses\Data;
@@ -201,6 +202,23 @@ test('a paused stream emits an approval request part for each pending approval',
         vercelFinishPart('tool-calls'),
         ['type' => 'done'],
     ]);
+});
+
+test('a signed approval request carries the signature of its tool call as the approval id', function () {
+    config(['ai.approvals.sign' => true]);
+
+    $parts = vercelProtocolParts([
+        new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
+        new ToolApprovalRequest('event-1', collect([
+            new PendingApproval('call-1', 'DeleteFile', ['path' => 'a.txt'], 'Destructive operation.'),
+        ]), time()),
+        new StreamEnd('event-2', 'tool_calls', new TextUsage, time()),
+    ]);
+
+    $request = collect($parts)->firstWhere('type', 'tool-approval-request');
+
+    expect($request['toolCallId'])->toBe('call-1')
+        ->and(ApprovalSignature::verify($request['approvalId'], 'call-1', 'DeleteFile', ['path' => 'a.txt']))->toBeTrue();
 });
 
 test('a resumed stream emits the approved tool output for the prior turn tool call', function () {
