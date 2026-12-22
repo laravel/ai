@@ -62,6 +62,7 @@ use Laravel\Ai\Streaming\Events\ToolInputStart;
 use Laravel\Ai\Streaming\Events\ToolResult as ToolResultEvent;
 use Laravel\Ai\Tools\AgentTool;
 use Laravel\Ai\Tools\Request;
+use Laravel\Ai\Tools\Response;
 use Laravel\Ai\Tools\ToolNameResolver;
 use LogicException;
 use Throwable;
@@ -849,10 +850,12 @@ class TextGenerationLoop
     protected function executedToolResult(ToolCall $toolCall, Tool $tool, ?RunContext $context = null): ToolResult
     {
         try {
-            return $this->toolResult($toolCall, $this->executeTool($tool, $toolCall->arguments, $toolCall->id, $context));
+            $response = $this->invokeTool($tool, $toolCall->arguments, $toolCall->id, $context);
         } catch (ToolExecutionException $exception) {
             return $this->failedToolResult($toolCall, $exception);
         }
+
+        return $this->toolResult($toolCall, (string) $response, data: $response->data);
     }
 
     /**
@@ -877,8 +880,10 @@ class TextGenerationLoop
 
     /**
      * Create a tool result for the given tool call.
+     *
+     * @param  array<string, mixed>|null  $data
      */
-    protected function toolResult(ToolCall $toolCall, mixed $result, bool $failed = false): ToolResult
+    protected function toolResult(ToolCall $toolCall, mixed $result, bool $failed = false, ?array $data = null): ToolResult
     {
         return new ToolResult(
             $toolCall->id,
@@ -887,6 +892,7 @@ class TextGenerationLoop
             $result,
             $toolCall->resultId,
             failed: $failed,
+            data: $data,
         );
     }
 
@@ -1014,19 +1020,20 @@ class TextGenerationLoop
             $failed = false;
 
             try {
-                $result = $this->executeTool($tool, $arguments, $toolCall->id, $context);
+                $result = $this->invokeTool($tool, $arguments, $toolCall->id, $context);
             } catch (Throwable $exception) {
                 $failed = true;
-                $result = 'The tool call failed: '.$exception->getMessage();
+                $result = new Response('The tool call failed: '.$exception->getMessage());
             }
 
             $toolResults[] = new ToolResult(
                 $toolCall->id,
                 $toolCall->name,
                 $arguments,
-                $result,
+                (string) $result,
                 $toolCall->resultId,
                 failed: $failed,
+                data: $result->data,
             );
         }
 

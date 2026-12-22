@@ -203,6 +203,18 @@ test('a paused stream emits an approval request part for each pending approval',
     ]);
 });
 
+test('a tool result carrying data streams the text as the tool output and the data in its own part', function () {
+    $parts = vercelProtocolParts([
+        new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
+        new ToolCall('event-1', new Data\ToolCall('call-1', 'Receipt', []), time()),
+        new ToolResult('event-2', new Data\ToolResult('call-1', 'Receipt', [], 'Total: $41.00', data: ['total' => '$41.00']), true, null, time()),
+        new StreamEnd('event-3', 'stop', new TextUsage, time()),
+    ]);
+
+    expect($parts[3])->toBe(['type' => 'tool-output-available', 'toolCallId' => 'call-1', 'output' => 'Total: $41.00'])
+        ->and($parts[4])->toBe(['type' => 'data-tool-output', 'id' => 'call-1', 'data' => ['total' => '$41.00']]);
+});
+
 test('a resumed stream emits the approved tool output for the prior turn tool call', function () {
     $parts = vercelProtocolParts([
         new ToolResult('event-1', new Data\ToolResult('call-1', 'DeleteFile', ['path' => 'a.txt'], 'deleted'), true, null, time()),

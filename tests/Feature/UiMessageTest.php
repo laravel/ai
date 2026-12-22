@@ -483,6 +483,21 @@ describe('hydrating useChat from stored messages', function () {
             ->and($ui[0]['parts'][0]['approval'])->toBe(['id' => 'call-1', 'requestReason' => 'Deletes a file.']);
     });
 
+    test('a stored tool result hydrates the data it returned for the client', function () {
+        $ui = Vercel::toUiMessages([
+            new ConversationMessage([
+                'id' => 'msg-2',
+                'role' => 'assistant',
+                'content' => null,
+                'steps' => [['tool_calls' => [['id' => 'call-1', 'name' => 'ReceiptTool', 'arguments' => [], 'result' => 'Total: $41.00', 'data' => ['total' => '$41.00']]]]],
+            ]),
+        ]);
+
+        expect($ui[0]['parts'][0]['output'])->toBe('Total: $41.00')
+            ->and($ui[0]['parts'][1])->toBe(['type' => 'data-tool-output', 'id' => 'call-1', 'data' => ['total' => '$41.00']])
+            ->and(Vercel::fromUiMessages($ui)[1]->toolResults->sole()->result)->toBe('Total: $41.00');
+    });
+
     test('a denied tool call hydrates as output-denied', function () {
         $ui = Vercel::toUiMessages([
             new ConversationMessage([
