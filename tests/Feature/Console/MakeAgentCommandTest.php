@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Support\Facades\Artisan;
+
 test('can create an agent class', function (): void {
     $response = $this->artisan('make:agent', [
         'name' => 'TestAgent',
@@ -31,4 +33,8 @@ test('may publish custom stubs', function (): void {
         ->and(base_path('stubs/structured-agent.stub'))->toBeFile()
         ->and(base_path('stubs/tool.stub'))->toBeFile()
         ->and(base_path('stubs/agent-middleware.stub'))->toBeFile();
+});
+
+test('has a description', function (): void {
+    expect(Artisan::all()['make:agent']->getDescription())->toBe('Create a new agent');
 });

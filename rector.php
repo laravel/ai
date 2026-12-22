@@ -11,6 +11,8 @@ use Rector\TypeDeclaration\Rector\FuncCall\AddArrayFunctionClosureParamTypeRecto
 use Rector\TypeDeclaration\Rector\FunctionLike\AddClosureParamTypeForArrayMapRector;
 use Rector\TypeDeclaration\Rector\FunctionLike\AddClosureParamTypeForArrayReduceRector;
 use Rector\TypeDeclaration\Rector\StmtsAwareInterface\SafeDeclareStrictTypesRector;
+use RectorLaravel\Rector\Class_\DescriptionPropertyToDescriptionAttributeRector;
+use RectorLaravel\Rector\Class_\SignaturePropertyToSignatureAttributeRector;
 use RectorLaravel\Rector\Class_\TablePropertyToTableAttributeRector;
 use RectorLaravel\Rector\Class_\WithoutIncrementingPropertyToWithoutIncrementingAttributeRector;
 
@@ -35,6 +37,9 @@ return RectorConfig::configure()
         TablePropertyToTableAttributeRector::class,
         // The WithoutIncrementing attribute requires Laravel 13.2, but Laravel 12 is still supported.
         WithoutIncrementingPropertyToWithoutIncrementingAttributeRector::class,
+        // The console command attributes require Laravel 13, but Laravel 12 is still supported.
+        DescriptionPropertyToDescriptionAttributeRector::class,
+        SignaturePropertyToSignatureAttributeRector::class,
     ])
     ->withPreparedSets(
         deadCode: true,
