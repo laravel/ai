@@ -235,6 +235,7 @@ class AgentUserInteraction
                     is_string($call['approval_reason']) ? $call['approval_reason'] : null,
                     is_string($call['name'] ?? null) ? $call['name'] : null,
                     is_array($call['arguments'] ?? null) ? $call['arguments'] : [],
+                    is_array($call['approval_data'] ?? null) ? $call['approval_data'] : null,
                 );
             }
         }
@@ -246,9 +247,10 @@ class AgentUserInteraction
      * Get the interrupt that represents a pending tool approval.
      *
      * @param  array<string, mixed>  $arguments
+     * @param  array<string, mixed>|null  $data
      * @return array<string, mixed>
      */
-    public static function interrupt(string $id, ?string $reason = null, ?string $tool = null, array $arguments = []): array
+    public static function interrupt(string $id, ?string $reason = null, ?string $tool = null, array $arguments = [], ?array $data = null): array
     {
         return [
             'id' => $id,
@@ -259,6 +261,7 @@ class AgentUserInteraction
                 'kind' => 'approval',
                 'toolName' => (string) $tool,
                 'input' => (object) $arguments,
+                ...($data === null ? [] : ['data' => $data]),
             ],
             'responseSchema' => [
                 'type' => 'object',

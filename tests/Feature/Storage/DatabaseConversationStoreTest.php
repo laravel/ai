@@ -256,6 +256,25 @@ test('it reports the tool calls a paused turn is waiting on', function (): void 
         ->and($pending[1]->reason)->toBeNull();
 });
 
+test('it keeps the payload of the calls still pending after another is resolved', function (): void {
+    $store = new DatabaseConversationStore;
+    $conversationId = $store->storeConversation('user', 1, 'Paused');
+
+    insertPausedConversationTurn($conversationId, 'message-001', [
+        ['id' => 'call-1', 'name' => 'PickPlan', 'arguments' => []],
+        ['id' => 'call-2', 'name' => 'PickAddress', 'arguments' => []],
+    ], ['call-1' => null, 'call-2' => null], ['call-1' => ['options' => ['Basic']], 'call-2' => ['options' => ['Home']]]);
+
+    $store->storeApprovalResults($conversationId, [
+        new ToolResult('call-1', 'PickPlan', [], 'chose: Basic'),
+    ]);
+
+    $pending = $store->pendingApprovalsFor($conversationId);
+
+    expect(collect($pending)->pluck('id')->all())->toBe(['call-2'])
+        ->and($pending[0]->data)->toBe(['options' => ['Home']]);
+});
+
 test('it drops a call that already has a result', function (): void {
     $store = new DatabaseConversationStore;
     $conversationId = $store->storeConversation('user', 1, 'Resumed');
@@ -1813,8 +1832,13 @@ function insertStoredConversationMessages(string $conversationId, array $ids): v
 }
 
 /** @param  list<array<string, mixed>>  $toolCalls */
-function insertPausedConversationTurn(string $conversationId, string $id, array $toolCalls, array $pending): void
+function insertPausedConversationTurn(string $conversationId, string $id, array $toolCalls, array $pending, array $data = []): void
 {
+    $toolCalls = array_map(fn (array $toolCall): array => [
+        ...$toolCall,
+        ...array_filter(['approval_data' => $data[$toolCall['id']] ?? null]),
+    ], $toolCalls);
+
     insertAssistantTurn($conversationId, $id, 'Waiting on you.', [assistantStep($toolCalls)], $pending);
 }
 

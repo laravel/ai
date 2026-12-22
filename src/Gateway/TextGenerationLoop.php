@@ -914,12 +914,7 @@ class TextGenerationLoop
             $approval = $tool instanceof Tool ? $this->approvalForTool($tool, $toolCall) : null;
 
             if ($approval instanceof Approval) {
-                $pendingApprovals->push(new PendingApproval(
-                    $toolCall->id,
-                    $toolCall->name,
-                    $toolCall->arguments,
-                    $approval->reason,
-                ));
+                $pendingApprovals->push($this->pendingApproval($toolCall, $approval));
 
                 continue;
             }

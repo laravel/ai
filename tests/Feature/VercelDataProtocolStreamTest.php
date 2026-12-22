@@ -203,6 +203,25 @@ test('a paused stream emits an approval request part for each pending approval',
     ]);
 });
 
+test('a pause emits its payload as the approval descriptor', function () {
+    $parts = vercelProtocolParts([
+        new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
+        new ToolCall('event-1', new Data\ToolCall('call-1', 'PickPlan', []), time()),
+        new ToolApprovalRequest('event-2', collect([
+            new PendingApproval('call-1', 'PickPlan', [], data: ['options' => ['Basic', 'Pro']]),
+        ]), time()),
+        new StreamEnd('event-3', 'tool_calls', new TextUsage, time()),
+    ]);
+
+    expect($parts[3])->toBe([
+        'type' => 'tool-approval-request',
+        'toolCallId' => 'call-1',
+        'approvalId' => 'call-1',
+        'reason' => null,
+        'approvalDescriptor' => ['data' => ['options' => ['Basic', 'Pro']]],
+    ]);
+});
+
 test('a tool result carrying data streams the text as the tool output and the data in its own part', function () {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),

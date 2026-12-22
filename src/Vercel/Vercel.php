@@ -137,7 +137,15 @@ class Vercel
                 'state' => $isPending ? 'approval-requested' : 'input-available',
                 'input' => $toolCall['arguments'],
                 ...($isPending
-                    ? ['approval' => ['id' => $toolCall['id'], 'requestReason' => $toolCall['approval_reason']]]
+                    ? ['approval' => [
+                        'id' => $toolCall['id'],
+                        ...array_filter([
+                            'requestReason' => $toolCall['approval_reason'],
+                            'descriptor' => array_filter([
+                                'data' => $toolCall['approval_data'] ?? null,
+                            ]),
+                        ]),
+                    ]]
                     : []),
             ];
         }
