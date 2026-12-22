@@ -43,6 +43,7 @@ dataset('image-providers', [
 ]);
 
 dataset('file-providers', [
+    'mistral' => ['mistral', 'MISTRAL_API_KEY'],
     'anthropic' => ['anthropic', 'ANTHROPIC_API_KEY'],
     'openai' => ['openai', 'OPENAI_API_KEY'],
     'gemini' => ['gemini', 'GEMINI_API_KEY'],
