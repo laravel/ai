@@ -50,7 +50,5 @@ class ChatCommand extends Command
 
             note($response.PHP_EOL);
         }
-
-        return Command::SUCCESS;
     }
 }

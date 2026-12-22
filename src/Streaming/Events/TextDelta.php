@@ -21,10 +21,10 @@ class TextDelta extends StreamEvent
     public static function combine(Collection|array $events): string
     {
         return static::join(Collection::wrap($events)
-            ->chunkWhile(fn (StreamEvent $event, $key, Collection $step) => ! $event instanceof StreamStart
-                || $step->doesntContain(fn (StreamEvent $previous) => $previous instanceof ToolResult))
+            ->chunkWhile(fn (StreamEvent $event, $key, Collection $step): bool => ! $event instanceof StreamStart
+                || $step->doesntContain(fn (StreamEvent $previous): bool => $previous instanceof ToolResult))
             ->map(fn (Collection $step) => $step->whereInstanceOf(TextDelta::class)
-                ->map(fn (TextDelta $event) => $event->delta)
+                ->map(fn (TextDelta $event): string => $event->delta)
                 ->join('')));
     }
 
@@ -36,7 +36,7 @@ class TextDelta extends StreamEvent
     public static function join(Collection|array $texts): string
     {
         return Collection::wrap($texts)
-            ->filter(fn (string $text) => trim($text) !== '')
+            ->filter(fn (string $text): bool => trim($text) !== '')
             ->join("\n\n");
     }
 

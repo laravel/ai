@@ -77,7 +77,7 @@ test('fake answers may be overridden per question', function (): void {
 });
 
 test('can fake classification with closure', function (): void {
-    Classification::fake(fn (ClassificationPrompt $prompt) => [
+    Classification::fake(fn (ClassificationPrompt $prompt): array => [
         'is_urgent' => new BooleanAnswer($prompt->contains('ASAP') ? 1.0 : 0.0),
     ]);
 

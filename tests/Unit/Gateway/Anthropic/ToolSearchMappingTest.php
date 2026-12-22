@@ -33,7 +33,7 @@ function anthropicToolSearchProvider(): Provider
     };
 }
 
-test('emits the regex tool search entry and defers the tools nested in the ToolSearch tool', function () {
+test('emits the regex tool search entry and defers the tools nested in the ToolSearch tool', function (): void {
     $mapped = anthropicToolSearchMapper()->map(
         [new NonStrictTool, new ToolSearch(tools: [new DeferredTool])],
         anthropicToolSearchProvider(),
@@ -49,7 +49,7 @@ test('emits the regex tool search entry and defers the tools nested in the ToolS
 
     $deferred = collect($mapped)->firstWhere('defer_loading', true);
     $nonDeferred = collect($mapped)->filter(
-        fn ($t) => isset($t['input_schema']) && ! isset($t['defer_loading'])
+        fn ($t): bool => isset($t['input_schema']) && ! isset($t['defer_loading'])
     );
 
     expect($deferred)->not->toBeNull()
@@ -57,7 +57,7 @@ test('emits the regex tool search entry and defers the tools nested in the ToolS
         ->and($nonDeferred)->toHaveCount(1);
 });
 
-test('emits the bm25 tool search entry when that strategy is passed as a parameter', function () {
+test('emits the bm25 tool search entry when that strategy is passed as a parameter', function (): void {
     $mapped = anthropicToolSearchMapper()->map(
         [new NonStrictTool, new ToolSearch(tools: [new DeferredTool], strategy: 'bm25')],
         anthropicToolSearchProvider(),
@@ -69,7 +69,7 @@ test('emits the bm25 tool search entry when that strategy is passed as a paramet
     ]);
 });
 
-test('does not leak the strategy parameter onto the tool search entry', function () {
+test('does not leak the strategy parameter onto the tool search entry', function (): void {
     $mapped = anthropicToolSearchMapper()->map(
         [new NonStrictTool, new ToolSearch(tools: [new DeferredTool], strategy: 'regex')],
         anthropicToolSearchProvider(),
@@ -79,7 +79,7 @@ test('does not leak the strategy parameter onto the tool search entry', function
         ->not->toHaveKey('strategy');
 });
 
-test('forwards provider options onto the tool search entry', function () {
+test('forwards provider options onto the tool search entry', function (): void {
     $search = (new ToolSearch(tools: [new DeferredTool]))
         ->withProviderOptions(['cache_control' => ['type' => 'ephemeral']]);
 
@@ -93,17 +93,17 @@ test('forwards provider options onto the tool search entry', function () {
         ]);
 });
 
-test('does not emit a tool_search entry when no ToolSearch tool is present', function () {
+test('does not emit a tool_search entry when no ToolSearch tool is present', function (): void {
     $mapped = anthropicToolSearchMapper()->map(
         [new NonStrictTool],
         anthropicToolSearchProvider(),
     );
 
     expect($mapped)->toHaveCount(1)
-        ->and(collect($mapped)->contains(fn ($t) => isset($t['defer_loading'])))->toBeFalse();
+        ->and(collect($mapped)->contains(fn ($t): bool => isset($t['defer_loading'])))->toBeFalse();
 });
 
-test('maps a ToolSearch whose only tools are deferred, since the search entry itself is the non-deferred tool', function () {
+test('maps a ToolSearch whose only tools are deferred, since the search entry itself is the non-deferred tool', function (): void {
     $mapped = anthropicToolSearchMapper()->map(
         [new ToolSearch(tools: [new DeferredTool, new DeferredTool])],
         anthropicToolSearchProvider(),
@@ -113,7 +113,7 @@ test('maps a ToolSearch whose only tools are deferred, since the search entry it
         ->and(collect($mapped)->where('defer_loading', true))->toHaveCount(2);
 });
 
-test('maps a ToolSearch alongside a server tool', function () {
+test('maps a ToolSearch alongside a server tool', function (): void {
     $provider = new class extends Provider implements SupportsToolSearch, SupportsWebSearch
     {
         public function __construct() {}
@@ -133,12 +133,12 @@ test('maps a ToolSearch alongside a server tool', function () {
         ->and(collect($mapped)->firstWhere('type', 'web_search_20250305'))->not->toBeNull();
 });
 
-test('skips an empty ToolSearch tool without emitting a search entry', function () {
+test('skips an empty ToolSearch tool without emitting a search entry', function (): void {
     $mapped = anthropicToolSearchMapper()->map(
         [new NonStrictTool, new ToolSearch],
         anthropicToolSearchProvider(),
     );
 
     expect($mapped)->toHaveCount(1)
-        ->and(collect($mapped)->contains(fn ($t) => str_starts_with($t['type'] ?? '', 'tool_search')))->toBeFalse();
+        ->and(collect($mapped)->contains(fn ($t): bool => str_starts_with($t['type'] ?? '', 'tool_search')))->toBeFalse();
 });

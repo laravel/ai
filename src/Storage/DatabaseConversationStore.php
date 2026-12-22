@@ -134,7 +134,7 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
 
         $steps = $this->stepsFor($prompt, $response);
 
-        if ($prompt->hasApprovalDecisions() && blank($response->text) && $steps->every(fn (array $step) => $step['tool_calls'] === [])) {
+        if ($prompt->hasApprovalDecisions() && blank($response->text) && $steps->every(fn (array $step): bool => $step['tool_calls'] === [])) {
             return null;
         }
 
@@ -164,7 +164,7 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
     protected function statusFor(AgentResponse $response, ?Throwable $exception): MessageStatus
     {
         return match (true) {
-            $exception !== null => MessageStatus::Failed,
+            $exception instanceof Throwable => MessageStatus::Failed,
             $response->hasPendingApprovals() => MessageStatus::Paused,
             default => MessageStatus::Completed,
         };
@@ -177,9 +177,9 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
      */
     protected function metaFor(AgentResponse $response, ?Throwable $exception): array
     {
-        return $exception === null
-            ? $response->meta->toArray()
-            : [...$response->meta->toArray(), 'error' => $exception->getMessage()];
+        return $exception instanceof Throwable
+            ? [...$response->meta->toArray(), 'error' => $exception->getMessage()]
+            : $response->meta->toArray();
     }
 
     /**
@@ -392,7 +392,7 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
         return [
             'arguments' => $approval->arguments,
             'approval_reason' => $approval->reason,
-            ...array_filter(['approval_input_schema' => $approval->inputSchema, 'approval_data' => $approval->data], fn ($value) => $value !== null),
+            ...array_filter(['approval_input_schema' => $approval->inputSchema, 'approval_data' => $approval->data], fn ($value): bool => $value !== null),
         ];
     }
 
@@ -413,7 +413,7 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
      */
     protected function pausedCallIds(object $record): array
     {
-        return $this->pendingApprovalsIn($record)->map(fn (PendingApproval $approval) => $approval->id)->all();
+        return $this->pendingApprovalsIn($record)->map(fn (PendingApproval $approval): string => $approval->id)->all();
     }
 
     /**
@@ -438,7 +438,7 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
     {
         return $this->decodedSteps($record)->flatMap(fn (array $step) => $step['tool_calls'])
             ->filter(PendingApproval::isPending(...))
-            ->map(fn (array $toolCall) => new PendingApproval(
+            ->map(fn (array $toolCall): PendingApproval => new PendingApproval(
                 $toolCall['id'],
                 $toolCall['name'],
                 $toolCall['arguments'],
@@ -523,15 +523,15 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
             $content = $step['content'];
 
             $replayed = collect($step['tool_calls'])
-                ->filter(fn (array $toolCall) => $failed || PendingApproval::isAnswered($toolCall) || in_array($toolCall['id'] ?? null, $pending, true))
+                ->filter(fn (array $toolCall): bool => $failed || PendingApproval::isAnswered($toolCall) || in_array($toolCall['id'] ?? null, $pending, true))
                 ->values();
 
             $toolCalls = $replayed->map(ToolCall::fromArray(...));
 
             // A failed turn died with calls it never answered, so the model is told which one it may have run rather than shown a call with no result...
             $toolResults = $replayed
-                ->filter(fn (array $toolCall) => PendingApproval::isAnswered($toolCall) || $failed)
-                ->map(fn (array $toolCall) => PendingApproval::isAnswered($toolCall) ? ToolResult::fromArray($toolCall) : $this->interruptedResultFor($toolCall))
+                ->filter(fn (array $toolCall): bool => PendingApproval::isAnswered($toolCall) || $failed)
+                ->map(fn (array $toolCall): ToolResult => PendingApproval::isAnswered($toolCall) ? ToolResult::fromArray($toolCall) : $this->interruptedResultFor($toolCall))
                 ->values();
 
             // Raw blocks still name a dropped call, so a step missing one rebuilds generically rather than replaying a call no result answers...
@@ -654,15 +654,15 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
             return;
         }
 
-        $resultIds = array_map(fn (ToolResult $result) => $result->id, $toolResults);
+        $resultIds = array_map(fn (ToolResult $result): string => $result->id, $toolResults);
 
-        DB::connection($this->connection)->transaction(function () use ($conversationId, $toolResults, $resultIds) {
+        DB::connection($this->connection)->transaction(function () use ($conversationId, $toolResults, $resultIds): void {
             $paused = $this->assistantRows($conversationId)
                 ->where('status', MessageStatus::Paused)
                 ->lockForUpdate()
                 ->get();
 
-            $row = $paused->first(fn ($record) => array_intersect($this->pausedCallIds($record), $resultIds) !== []);
+            $row = $paused->first(fn ($record): bool => array_intersect($this->pausedCallIds($record), $resultIds) !== []);
 
             if ($row === null) {
                 throw new ApprovalMismatchException(

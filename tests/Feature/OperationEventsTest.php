@@ -21,20 +21,26 @@ use Laravel\Ai\Events\TranscriptionFailed;
 use Laravel\Ai\Exceptions\RateLimitedException;
 use Laravel\Ai\Image;
 use Laravel\Ai\Reranking as RerankingOperation;
+use Laravel\Ai\Responses\AudioResponse;
+use Laravel\Ai\Responses\ClassificationResponse;
+use Laravel\Ai\Responses\EmbeddingsResponse;
+use Laravel\Ai\Responses\ImageResponse;
+use Laravel\Ai\Responses\RerankingResponse;
+use Laravel\Ai\Responses\TranscriptionResponse;
 use Laravel\Ai\Transcription;
 
 test('operation failures dispatch an event and rethrow the original exception', function (Closure $fake, Closure $invoke, string $startingEvent, string $failureEvent): void {
     Event::fake();
 
     $exception = new RuntimeException('Provider failed.');
-    $fake(fn () => throw $exception);
+    $fake(fn (): never => throw $exception);
 
     $caught = null;
 
     try {
         $invoke();
-    } catch (Throwable $e) {
-        $caught = $e;
+    } catch (Throwable $throwable) {
+        $caught = $throwable;
     }
 
     Event::assertDispatchedTimes($startingEvent, 1);
@@ -70,9 +76,9 @@ test('a throwing success listener does not report the operation as failed', func
         $failed[] = $event;
     });
 
-    Event::listen(EmbeddingsGenerated::class, fn () => throw new RuntimeException('Listener failed.'));
+    Event::listen(EmbeddingsGenerated::class, fn (): never => throw new RuntimeException('Listener failed.'));
 
-    expect(fn () => Embeddings::for(['Hello world'])->generate())->toThrow(RuntimeException::class, 'Listener failed.')
+    expect(fn (): EmbeddingsResponse => Embeddings::for(['Hello world'])->generate())->toThrow(RuntimeException::class, 'Listener failed.')
         ->and($failed)->toBeEmpty();
 });
 
@@ -104,38 +110,38 @@ test('a recovered failover reports only the attempt that failed', function (): v
 
 dataset('operations', [
     'embeddings' => [
-        fn ($responses) => Embeddings::fake($responses),
-        fn () => Embeddings::for(['Hello world'])->generate(),
+        Embeddings::fake(...),
+        fn (): EmbeddingsResponse => Embeddings::for(['Hello world'])->generate(),
         GeneratingEmbeddings::class,
         EmbeddingsFailed::class,
     ],
     'image' => [
-        fn ($responses) => Image::fake($responses),
-        fn () => Image::of('A sunset')->generate(),
+        Image::fake(...),
+        fn (): ImageResponse => Image::of('A sunset')->generate(),
         GeneratingImage::class,
         ImageFailed::class,
     ],
     'audio' => [
-        fn ($responses) => Audio::fake($responses),
-        fn () => Audio::of('Hello world')->generate(),
+        Audio::fake(...),
+        fn (): AudioResponse => Audio::of('Hello world')->generate(),
         GeneratingAudio::class,
         AudioFailed::class,
     ],
     'transcription' => [
-        fn ($responses) => Transcription::fake($responses),
-        fn () => Transcription::of(base64_encode('audio'))->generate(),
+        Transcription::fake(...),
+        fn (): TranscriptionResponse => Transcription::of(base64_encode('audio'))->generate(),
         GeneratingTranscription::class,
         TranscriptionFailed::class,
     ],
     'reranking' => [
-        fn ($responses) => RerankingOperation::fake($responses),
-        fn () => RerankingOperation::of(['Laravel is a framework'])->rerank('What is Laravel?'),
+        RerankingOperation::fake(...),
+        fn (): RerankingResponse => RerankingOperation::of(['Laravel is a framework'])->rerank('What is Laravel?'),
         Reranking::class,
         RerankingFailed::class,
     ],
     'classification' => [
-        fn ($responses) => Classification::fake($responses),
-        fn () => Classification::of('Urgent request')->question('urgent', new Boolean('Is it urgent?'))->classify(),
+        Classification::fake(...),
+        fn (): ClassificationResponse => Classification::of('Urgent request')->question('urgent', new Boolean('Is it urgent?'))->classify(),
         Classifying::class,
         ClassificationFailed::class,
     ],

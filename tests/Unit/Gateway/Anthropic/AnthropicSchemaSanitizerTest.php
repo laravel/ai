@@ -4,7 +4,7 @@ use Illuminate\JsonSchema\JsonSchema;
 use Laravel\Ai\Gateway\Anthropic\AnthropicSchemaSanitizer;
 use Laravel\Ai\ObjectSchema;
 
-test('strips numeric constraints and folds them into the description', function () {
+test('strips numeric constraints and folds them into the description', function (): void {
     $result = AnthropicSchemaSanitizer::sanitize([
         'type' => 'integer',
         'minimum' => 1,
@@ -16,7 +16,7 @@ test('strips numeric constraints and folds them into the description', function 
         ->and($result['description'])->toBe('Must be at least 1. Must be at most 10.');
 });
 
-test('strips multipleOf and exclusive bounds', function () {
+test('strips multipleOf and exclusive bounds', function (): void {
     $result = AnthropicSchemaSanitizer::sanitize([
         'type' => 'number',
         'multipleOf' => 5,
@@ -30,7 +30,7 @@ test('strips multipleOf and exclusive bounds', function () {
         );
 });
 
-test('drops non numeric exclusive bounds without describing a wrong bound', function () {
+test('drops non numeric exclusive bounds without describing a wrong bound', function (): void {
     $result = AnthropicSchemaSanitizer::sanitize([
         'type' => 'number',
         'minimum' => 1,
@@ -41,7 +41,7 @@ test('drops non numeric exclusive bounds without describing a wrong bound', func
         ->and($result['description'])->toBe('Must be at least 1.');
 });
 
-test('strips string length constraints with correct pluralization', function () {
+test('strips string length constraints with correct pluralization', function (): void {
     $result = AnthropicSchemaSanitizer::sanitize([
         'type' => 'string',
         'minLength' => 1,
@@ -52,7 +52,7 @@ test('strips string length constraints with correct pluralization', function () 
         ->and($result['description'])->toBe('Must be at least 1 character. Must be at most 255 characters.');
 });
 
-test('strips pattern and folds it into the description', function () {
+test('strips pattern and folds it into the description', function (): void {
     $result = AnthropicSchemaSanitizer::sanitize([
         'type' => 'string',
         'pattern' => '^[a-z]+$',
@@ -62,7 +62,7 @@ test('strips pattern and folds it into the description', function () {
         ->and($result['description'])->toBe('Must match the pattern ^[a-z]+$.');
 });
 
-test('strips maxItems and folds it into the description', function () {
+test('strips maxItems and folds it into the description', function (): void {
     $result = AnthropicSchemaSanitizer::sanitize([
         'type' => 'array',
         'maxItems' => 5,
@@ -73,7 +73,7 @@ test('strips maxItems and folds it into the description', function () {
         ->and($result['description'])->toBe('Must contain at most 5 items.');
 });
 
-test('clamps minItems greater than one down to one', function () {
+test('clamps minItems greater than one down to one', function (): void {
     $result = AnthropicSchemaSanitizer::sanitize([
         'type' => 'array',
         'minItems' => 3,
@@ -85,7 +85,7 @@ test('clamps minItems greater than one down to one', function () {
         ->and($result['description'])->toBe('Must contain at least 3 items. Must contain at most 7 items.');
 });
 
-test('leaves supported minItems values untouched', function (int $value) {
+test('leaves supported minItems values untouched', function (int $value): void {
     $result = AnthropicSchemaSanitizer::sanitize([
         'type' => 'array',
         'minItems' => $value,
@@ -96,7 +96,7 @@ test('leaves supported minItems values untouched', function (int $value) {
         ->and($result)->not->toHaveKey('description');
 })->with([0, 1]);
 
-test('strips uniqueItems and notes it when true', function () {
+test('strips uniqueItems and notes it when true', function (): void {
     $result = AnthropicSchemaSanitizer::sanitize([
         'type' => 'array',
         'uniqueItems' => true,
@@ -107,7 +107,7 @@ test('strips uniqueItems and notes it when true', function () {
         ->and($result['description'])->toBe('All items must be unique.');
 });
 
-test('strips unsupported formats but keeps supported ones', function () {
+test('strips unsupported formats but keeps supported ones', function (): void {
     $unsupported = AnthropicSchemaSanitizer::sanitize([
         'type' => 'string',
         'format' => 'phone',
@@ -125,7 +125,7 @@ test('strips unsupported formats but keeps supported ones', function () {
         ->and($supported)->not->toHaveKey('description');
 });
 
-test('strips object constraints and folds them into the description', function () {
+test('strips object constraints and folds them into the description', function (): void {
     $result = AnthropicSchemaSanitizer::sanitize([
         'type' => 'object',
         'properties' => ['name' => ['type' => 'string']],
@@ -138,7 +138,7 @@ test('strips object constraints and folds them into the description', function (
         ->and($result['description'])->toBe('Must have at least 2 properties. Must have at most 4 properties.');
 });
 
-test('strips array constraints beyond a supported minItems', function () {
+test('strips array constraints beyond a supported minItems', function (): void {
     $result = AnthropicSchemaSanitizer::sanitize([
         'type' => 'array',
         'items' => ['type' => 'string'],
@@ -153,7 +153,7 @@ test('strips array constraints beyond a supported minItems', function () {
         ->and($result['description'])->toBe('Must contain at least 2 matching items. Must contain at most 4 matching items.');
 });
 
-test('strips subschema and annotation keywords without describing them', function () {
+test('strips subschema and annotation keywords without describing them', function (): void {
     $result = AnthropicSchemaSanitizer::sanitize([
         'type' => 'string',
         'not' => ['const' => 'x'],
@@ -170,7 +170,7 @@ test('strips subschema and annotation keywords without describing them', functio
     expect($result)->toBe(['type' => 'string']);
 });
 
-test('forces additionalProperties to false', function () {
+test('forces additionalProperties to false', function (): void {
     $result = AnthropicSchemaSanitizer::sanitize([
         'type' => 'object',
         'properties' => ['name' => ['type' => 'string']],
@@ -180,7 +180,7 @@ test('forces additionalProperties to false', function () {
     expect($result['additionalProperties'])->toBeFalse();
 });
 
-test('leaves keywords outside the rejected set untouched', function () {
+test('leaves keywords outside the rejected set untouched', function (): void {
     $schema = [
         'type' => 'string',
         'x-internal' => 'kept',
@@ -190,7 +190,7 @@ test('leaves keywords outside the rejected set untouched', function () {
     expect(AnthropicSchemaSanitizer::sanitize($schema))->toBe($schema);
 });
 
-test('keeps an enum of scalars but folds a complex enum into the description', function () {
+test('keeps an enum of scalars but folds a complex enum into the description', function (): void {
     $scalars = ['type' => 'string', 'enum' => ['active', 'inactive']];
 
     expect(AnthropicSchemaSanitizer::sanitize($scalars))->toBe($scalars);
@@ -204,7 +204,7 @@ test('keeps an enum of scalars but folds a complex enum into the description', f
         ->and($complex['description'])->toBe('Must be one of: [{"a":"x"}].');
 });
 
-test('rewrites a union type into anyOf branches', function () {
+test('rewrites a union type into anyOf branches', function (): void {
     $result = AnthropicSchemaSanitizer::sanitize([
         'type' => ['string', 'null'],
         'description' => 'The nickname.',
@@ -219,12 +219,12 @@ test('rewrites a union type into anyOf branches', function () {
         ->and($result['description'])->toBe('The nickname.');
 });
 
-test('collapses a single member union type back to a scalar type', function () {
+test('collapses a single member union type back to a scalar type', function (): void {
     expect(AnthropicSchemaSanitizer::sanitize(['type' => ['string']]))
         ->toBe(['type' => 'string']);
 });
 
-test('rewrites oneOf into the supported anyOf form', function () {
+test('rewrites oneOf into the supported anyOf form', function (): void {
     $result = AnthropicSchemaSanitizer::sanitize([
         'oneOf' => [
             ['type' => 'integer', 'minimum' => 1],
@@ -237,7 +237,7 @@ test('rewrites oneOf into the supported anyOf form', function () {
         ->and($result['anyOf'][1])->toBe(['type' => 'string', 'description' => 'Must be at most 5 characters.']);
 });
 
-test('appends constraint notes to an existing description', function () {
+test('appends constraint notes to an existing description', function (): void {
     $result = AnthropicSchemaSanitizer::sanitize([
         'type' => 'integer',
         'description' => 'The score.',
@@ -247,7 +247,7 @@ test('appends constraint notes to an existing description', function () {
     expect($result['description'])->toBe('The score. Must be at least 1.');
 });
 
-test('terminates an existing description before appending notes', function () {
+test('terminates an existing description before appending notes', function (): void {
     $result = AnthropicSchemaSanitizer::sanitize([
         'type' => 'integer',
         'description' => 'The score',
@@ -257,7 +257,7 @@ test('terminates an existing description before appending notes', function () {
     expect($result['description'])->toBe('The score. Must be at least 1.');
 });
 
-test('leaves supported keywords untouched', function () {
+test('leaves supported keywords untouched', function (): void {
     $schema = [
         'type' => 'object',
         'title' => 'Status',
@@ -274,7 +274,7 @@ test('leaves supported keywords untouched', function () {
     expect(AnthropicSchemaSanitizer::sanitize($schema))->toBe($schema);
 });
 
-test('recurses into nested properties and array items', function () {
+test('recurses into nested properties and array items', function (): void {
     $result = AnthropicSchemaSanitizer::sanitize([
         'type' => 'object',
         'properties' => [
@@ -296,7 +296,7 @@ test('recurses into nested properties and array items', function () {
         ->and($result['properties']['score']['description'])->toBe('Must be at least 0.');
 });
 
-test('recurses into every combinator branch', function (string $combinator) {
+test('recurses into every combinator branch', function (string $combinator): void {
     $result = AnthropicSchemaSanitizer::sanitize([
         $combinator => [
             ['type' => 'integer', 'minimum' => 1],
@@ -310,7 +310,7 @@ test('recurses into every combinator branch', function (string $combinator) {
         ->and($result[$combinator][1]['description'])->toBe('Must be at most 5 characters.');
 })->with(['anyOf', 'allOf']);
 
-test('recurses into reusable definitions', function (string $keyword) {
+test('recurses into reusable definitions', function (string $keyword): void {
     $result = AnthropicSchemaSanitizer::sanitize([
         'type' => 'object',
         $keyword => [
@@ -326,7 +326,7 @@ test('recurses into reusable definitions', function (string $keyword) {
         ->and($result['properties']['score'])->toBe(['$ref' => '#/'.$keyword.'/Score']);
 })->with(['$defs', 'definitions']);
 
-test('recurses into tuple form items', function () {
+test('recurses into tuple form items', function (): void {
     $result = AnthropicSchemaSanitizer::sanitize([
         'type' => 'array',
         'items' => [
@@ -339,7 +339,7 @@ test('recurses into tuple form items', function () {
         ->and($result['items'][1]['description'])->toBe('Must be at most 5 characters.');
 });
 
-test('sanitizes the schema from the issue reproduction', function () {
+test('sanitizes the schema from the issue reproduction', function (): void {
     $sanitized = AnthropicSchemaSanitizer::sanitize(
         (new ObjectSchema([
             'score' => JsonSchema::integer()->required()->min(1)->max(10),
@@ -363,7 +363,7 @@ test('sanitizes the schema from the issue reproduction', function () {
         ->and($sanitized['required'])->toBe(['score', 'summary', 'tags']);
 });
 
-test('sanitizes a nullable property built by the Illuminate JsonSchema builder', function () {
+test('sanitizes a nullable property built by the Illuminate JsonSchema builder', function (): void {
     $sanitized = AnthropicSchemaSanitizer::sanitize(
         (new ObjectSchema([
             'nickname' => JsonSchema::string()->max(20)->nullable(),

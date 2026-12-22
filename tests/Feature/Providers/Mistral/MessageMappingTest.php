@@ -13,6 +13,7 @@ use Laravel\Ai\Files\LocalImage;
 use Laravel\Ai\Files\RemoteDocument;
 use Laravel\Ai\Files\RemoteImage;
 use Laravel\Ai\Files\StoredDocument;
+use Laravel\Ai\Responses\AgentResponse;
 use Tests\Fixtures\Agents\AssistantAgent;
 use Tests\Fixtures\Agents\ToolUsingAgent;
 
@@ -305,7 +306,7 @@ test('document without a name or mime type falls back to a pdf data uri', functi
 test('unsupported attachment type throws', function (): void {
     Http::fake(['*' => $this->fakeTextResponse()]);
 
-    expect(fn () => agent('You are helpful.')->prompt(
+    expect(fn (): AgentResponse => agent('You are helpful.')->prompt(
         'What is in this recording?',
         attachments: [new LocalAudio(__DIR__.'/../../../Fixtures/audio.mp3')],
         provider: 'mistral',

@@ -9,7 +9,7 @@ use Laravel\Ai\Prompts\AgentPrompt;
 use Laravel\Ai\Responses\AgentResponse;
 use Tests\Fixtures\Agents\RememberingAssistantAgent;
 
-test('it threads the participant type into latestConversationId when continuing the last conversation', function () {
+test('it threads the participant type into latestConversationId when continuing the last conversation', function (): void {
     $participant = new class extends Model
     {
         protected $guarded = [];
@@ -46,7 +46,7 @@ test('it threads the participant type into latestConversationId when continuing 
             return 'user-1';
         }
 
-        public function storeAssistantMessage(string $conversationId, ?string $participantType, string|int|null $participantId, AgentPrompt $prompt, AgentResponse $response, ?Throwable $exception = null): ?string
+        public function storeAssistantMessage(string $conversationId, ?string $participantType, string|int|null $participantId, AgentPrompt $prompt, AgentResponse $response, ?Throwable $exception = null): string
         {
             return 'assistant-1';
         }
@@ -72,7 +72,7 @@ test('it threads the participant type into latestConversationId when continuing 
         ->and($agent->currentConversation())->toBe('conversation-admin');
 });
 
-test('it continues the last conversation through a store that ignores the participant type', function () {
+test('it continues the last conversation through a store that ignores the participant type', function (): void {
     $participant = new class
     {
         public int $id = 7;
@@ -80,7 +80,7 @@ test('it continues the last conversation through a store that ignores the partic
 
     $store = new class implements ConversationStore
     {
-        public function latestConversationId(string $participantType, string|int $participantId, string $agent): ?string
+        public function latestConversationId(string $participantType, string|int $participantId, string $agent): string
         {
             return 'conversation-1';
         }
@@ -95,7 +95,7 @@ test('it continues the last conversation through a store that ignores the partic
             return 'user-1';
         }
 
-        public function storeAssistantMessage(string $conversationId, ?string $participantType, string|int|null $participantId, AgentPrompt $prompt, AgentResponse $response, ?Throwable $exception = null): ?string
+        public function storeAssistantMessage(string $conversationId, ?string $participantType, string|int|null $participantId, AgentPrompt $prompt, AgentResponse $response, ?Throwable $exception = null): string
         {
             return 'assistant-1';
         }
@@ -118,7 +118,7 @@ test('it continues the last conversation through a store that ignores the partic
     expect($agent->currentConversation())->toBe('conversation-1');
 });
 
-test('it resolves the participant id via getKey for models with custom primary keys', function () {
+test('it resolves the participant id via getKey for models with custom primary keys', function (): void {
     $participant = new class extends Model
     {
         protected $guarded = [];
@@ -136,7 +136,7 @@ test('it resolves the participant id via getKey for models with custom primary k
     {
         public string|int|null $receivedId = null;
 
-        public function latestConversationId(string $participantType, string|int $participantId, string $agent): ?string
+        public function latestConversationId(string $participantType, string|int $participantId, string $agent): string
         {
             $this->receivedId = $participantId;
 
@@ -153,7 +153,7 @@ test('it resolves the participant id via getKey for models with custom primary k
             return 'user-1';
         }
 
-        public function storeAssistantMessage(string $conversationId, ?string $participantType, string|int|null $participantId, AgentPrompt $prompt, AgentResponse $response, ?Throwable $exception = null): ?string
+        public function storeAssistantMessage(string $conversationId, ?string $participantType, string|int|null $participantId, AgentPrompt $prompt, AgentResponse $response, ?Throwable $exception = null): string
         {
             return 'assistant-1';
         }
@@ -177,7 +177,7 @@ test('it resolves the participant id via getKey for models with custom primary k
     expect($store->receivedId)->toBe('uuid-123');
 });
 
-test('it starts a conversation for the participant when no conversation id is given', function () {
+test('it starts a conversation for the participant when no conversation id is given', function (): void {
     $participant = new class
     {
         public int $id = 7;
@@ -189,7 +189,7 @@ test('it starts a conversation for the participant when no conversation id is gi
         ->and($agent->conversationParticipant())->toBe($participant);
 });
 
-test('it continues the given conversation for the participant', function () {
+test('it continues the given conversation for the participant', function (): void {
     $participant = new class
     {
         public int $id = 7;
@@ -201,7 +201,7 @@ test('it continues the given conversation for the participant', function () {
         ->and($agent->conversationParticipant())->toBe($participant);
 });
 
-test('it starts a conversation on the first turn and continues it on the next', function () {
+test('it starts a conversation on the first turn and continues it on the next', function (): void {
     config(['ai.conversations.generate_title' => false]);
 
     $participant = new class

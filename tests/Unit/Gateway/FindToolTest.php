@@ -18,13 +18,13 @@ function toolFinder(): object
     };
 }
 
-test('finds a top-level tool by name', function () {
+test('finds a top-level tool by name', function (): void {
     $tool = new NonStrictTool;
 
     expect(toolFinder()->find('NonStrictTool', [$tool]))->toBe($tool);
 });
 
-test('finds a tool nested inside a ToolSearch tool', function () {
+test('finds a tool nested inside a ToolSearch tool', function (): void {
     $nested = new DeferredTool;
 
     $found = toolFinder()->find('DeferredTool', [
@@ -35,7 +35,7 @@ test('finds a tool nested inside a ToolSearch tool', function () {
     expect($found)->toBe($nested);
 });
 
-test('returns null when the tool is not present anywhere', function () {
+test('returns null when the tool is not present anywhere', function (): void {
     $found = toolFinder()->find('Missing', [
         new NonStrictTool,
         new ToolSearch(tools: [new DeferredTool]),

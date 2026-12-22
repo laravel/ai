@@ -25,7 +25,7 @@ trait MapsEmbeddingInputs
     protected function usesMultimodalEmbeddingEndpoint(string $model, array $inputs): bool
     {
         return in_array($model, ['voyage-multimodal-3.5', 'voyage-multimodal-3'], true)
-            || array_any($inputs, fn ($input) => ! is_string($input));
+            || array_any($inputs, fn ($input): bool => ! is_string($input));
     }
 
     /**
@@ -51,7 +51,7 @@ trait MapsEmbeddingInputs
             $provider->name(),
             fn () => $this->client($provider, $timeout)->post('/multimodalembeddings', array_merge($providerOptions, [
                 'model' => $model,
-                'inputs' => array_map(fn (mixed $input) => [
+                'inputs' => array_map(fn (mixed $input): array => [
                     'content' => [$this->mapMultimodalEmbeddingInput($input)],
                 ], $inputs),
             ], $model === 'voyage-multimodal-3' ? [] : ['output_dimension' => $dimensions])),

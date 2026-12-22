@@ -39,7 +39,7 @@ function failoverableException(int $status, array $body = [], array $headers = [
 test('401 hints at a missing or invalid API key', function (): void {
     expect(fn () => $this->gateway->withErrorHandling(
         'openai',
-        fn () => throw failoverableException(401, ['error' => ['message' => 'Incorrect API key provided.']]),
+        fn (): never => throw failoverableException(401, ['error' => ['message' => 'Incorrect API key provided.']]),
     ))->toThrow(
         InvalidApiKeyException::class,
         "Missing or invalid API key for AI provider [openai]. HTTP request returned status code 401:\n{\"error\":{\"message\":\"Incorrect API key provided.\"}}\n",
@@ -49,19 +49,19 @@ test('401 hints at a missing or invalid API key', function (): void {
 test('overriding overloadedStatusCodes replaces the default 503', function (): void {
     expect(fn () => $this->gateway->withErrorHandling(
         'anthropic',
-        fn () => throw failoverableException(529),
+        fn (): never => throw failoverableException(529),
     ))->toThrow(ProviderOverloadedException::class);
 
     expect(fn () => $this->gateway->withErrorHandling(
         'anthropic',
-        fn () => throw failoverableException(503),
+        fn (): never => throw failoverableException(503),
     ))->toThrow(RequestException::class);
 });
 
 test('429 takes precedence over insufficient credit pattern matching', function (): void {
     expect(fn () => $this->gateway->withErrorHandling(
         'anthropic',
-        fn () => throw failoverableException(429, [
+        fn (): never => throw failoverableException(429, [
             'error' => ['message' => 'Your credit balance is too low.'],
         ]),
     ))->toThrow(RateLimitedException::class);
@@ -70,7 +70,7 @@ test('429 takes precedence over insufficient credit pattern matching', function 
 test('429 with an OpenAI billing error throws InsufficientCreditsException', function (array $error): void {
     expect(fn () => $this->gateway->withErrorHandling(
         'openai',
-        fn () => throw failoverableException(429, ['error' => $error]),
+        fn (): never => throw failoverableException(429, ['error' => $error]),
     ))->toThrow(InsufficientCreditsException::class);
 })->with([
     'insufficient_quota code' => [['code' => 'insufficient_quota']],
@@ -84,7 +84,7 @@ test('429 with an OpenAI billing error throws InsufficientCreditsException', fun
 test('429 with an OpenAI slow_down error still throws RateLimitedException', function (): void {
     expect(fn () => $this->gateway->withErrorHandling(
         'openai',
-        fn () => throw failoverableException(429, [
+        fn (): never => throw failoverableException(429, [
             'error' => ['code' => 'slow_down', 'type' => 'rate_limit_error'],
         ]),
     ))->toThrow(RateLimitedException::class);
@@ -93,7 +93,7 @@ test('429 with an OpenAI slow_down error still throws RateLimitedException', fun
 test('billing error codes are only mapped on a 429 response', function (): void {
     expect(fn () => $this->gateway->withErrorHandling(
         'openai',
-        fn () => throw failoverableException(529, [
+        fn (): never => throw failoverableException(529, [
             'error' => ['code' => 'insufficient_quota'],
         ]),
     ))->toThrow(ProviderOverloadedException::class);
@@ -112,9 +112,9 @@ test('billing error codes are ignored when insufficientCreditCodes is overridden
         }
     };
 
-    expect(fn () => $gateway->withErrorHandling(
+    expect(fn (): mixed => $gateway->withErrorHandling(
         'groq',
-        fn () => throw failoverableException(429, [
+        fn (): never => throw failoverableException(429, [
             'error' => ['code' => 'insufficient_quota', 'type' => 'insufficient_quota'],
         ]),
     ))->toThrow(RateLimitedException::class);
@@ -125,7 +125,7 @@ test('429 with a non-JSON body still throws RateLimitedException', function (): 
 
     expect(fn () => $this->gateway->withErrorHandling(
         'openai',
-        fn () => throw new RequestException(new Response($psr)),
+        fn (): never => throw new RequestException(new Response($psr)),
     ))->toThrow(RateLimitedException::class);
 });
 
@@ -159,7 +159,7 @@ test('402 throws InsufficientCreditsException without requiring patterns', funct
 
     expect(fn (): mixed => $gateway->withErrorHandling(
         'deepseek',
-        fn () => throw failoverableException(402, [
+        fn (): never => throw failoverableException(402, [
             'error' => ['message' => 'Insufficient Balance'],
         ]),
     ))->toThrow(InsufficientCreditsException::class);
@@ -168,7 +168,7 @@ test('402 throws InsufficientCreditsException without requiring patterns', funct
 test('non-matching message is rethrown as the original RequestException', function (): void {
     expect(fn () => $this->gateway->withErrorHandling(
         'anthropic',
-        fn () => throw failoverableException(400, [
+        fn (): never => throw failoverableException(400, [
             'error' => ['message' => 'invalid prompt'],
         ]),
     ))->toThrow(RequestException::class);
@@ -177,7 +177,7 @@ test('non-matching message is rethrown as the original RequestException', functi
 test('non-string message is rethrown as the original RequestException', function (): void {
     expect(fn () => $this->gateway->withErrorHandling(
         'anthropic',
-        fn () => throw failoverableException(400, [
+        fn (): never => throw failoverableException(400, [
             'error' => ['message' => ['code' => 'invalid_prompt']],
         ]),
     ))->toThrow(RequestException::class);

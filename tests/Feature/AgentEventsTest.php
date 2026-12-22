@@ -27,6 +27,7 @@ use Laravel\Ai\Gateway\TextGenerationOptions;
 use Laravel\Ai\Messages\ToolResultMessage;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\PendingStep;
+use Laravel\Ai\Responses\AgentResponse;
 use Laravel\Ai\Responses\Data\FinishReason;
 use Laravel\Ai\Responses\Data\TextUsage;
 use Laravel\Ai\Responses\Data\ToolCall;
@@ -290,7 +291,7 @@ describe('conversation title events', function (): void {
             ->push(status: 500)
             ->pushResponse(fakeGroqResponse('Number Report'));
 
-        expect(fn () => (new RememberingToolUsingAgent)->forUser((object) ['id' => 1])->prompt('Generate a number', provider: 'groq'))
+        expect(fn (): AgentResponse => (new RememberingToolUsingAgent)->forUser((object) ['id' => 1])->prompt('Generate a number', provider: 'groq'))
             ->toThrow(RequestException::class);
 
         $failedRun = Event::dispatched(AgentFailed::class)->sole()[0];
@@ -441,7 +442,7 @@ test('a sub agent that throws dispatches tool failed and the run continues', fun
         'The research could not be completed.',
     ]);
 
-    ResearchAgent::fake(fn () => throw new RuntimeException('Research failed.'));
+    ResearchAgent::fake(fn (): never => throw new RuntimeException('Research failed.'));
 
     $response = (new DelegatingAgent)->prompt('Delegate research about Laravel');
 
@@ -468,7 +469,7 @@ test('a sub agent that throws while streamed as a tool dispatches tool failed an
         'The research could not be completed.',
     ]);
 
-    ResearchAgent::fake(fn () => throw new RuntimeException('Research failed.'));
+    ResearchAgent::fake(fn (): never => throw new RuntimeException('Research failed.'));
 
     $events = iterator_to_array((new DelegatingAgent)->stream('Delegate research about Laravel'), false);
 
@@ -497,7 +498,7 @@ test('a sub agent that throws after streaming output ends its tool call with a f
 
     MiddleManagerAgent::fake([
         new ToolCall('call_456', 'research_agent', ['task' => 'Research Laravel']),
-        fn () => throw new RuntimeException('Research failed.'),
+        fn (): never => throw new RuntimeException('Research failed.'),
     ]);
 
     ResearchAgent::fake(['Laravel is a PHP framework.']);
@@ -800,7 +801,7 @@ test('a single provider stream with no failover still reports a failoverable fai
 test('a failing gateway dispatches step failed and agent failed instead of agent prompted', function (): void {
     Event::fake();
 
-    AssistantAgent::fake([fn () => throw new RuntimeException('Provider exploded.')]);
+    AssistantAgent::fake([fn (): never => throw new RuntimeException('Provider exploded.')]);
 
     expect(fn (): mixed => (new AssistantAgent)->prompt('Hi'))
         ->toThrow(RuntimeException::class, 'Provider exploded.');
@@ -822,7 +823,7 @@ test('a failing gateway dispatches step failed and agent failed instead of agent
 test('a failing stream dispatches agent failed instead of agent streamed', function (): void {
     Event::fake();
 
-    AssistantAgent::fake([fn () => throw new RuntimeException('Stream exploded.')]);
+    AssistantAgent::fake([fn (): never => throw new RuntimeException('Stream exploded.')]);
 
     $response = (new AssistantAgent)->stream('Hi');
 
@@ -881,7 +882,7 @@ test('a provider error inside the stream closes the step it opened', function ()
 test('a streamed failure after the stream started reports the run as failed', function (): void {
     Event::fakeExcept([ToolFailed::class]);
 
-    Event::listen(ToolFailed::class, fn (ToolFailed $event) => throw $event->exception);
+    Event::listen(ToolFailed::class, fn (ToolFailed $event): never => throw $event->exception);
 
     config([
         'ai.providers.primary' => ['driver' => 'groq', 'key' => 'test-key'],

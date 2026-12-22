@@ -134,7 +134,7 @@ trait ParsesTextResponses
      */
     protected function extractReplayBlocks(array $output): array
     {
-        return array_values(array_filter($output, 'is_array'));
+        return array_values(array_filter($output, is_array(...)));
     }
 
     /**

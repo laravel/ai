@@ -1245,14 +1245,14 @@ test('a mismatch against a paused row carries the approvals that are actually pe
         ]);
 
         $this->fail('Expected an approval mismatch.');
-    } catch (ApprovalMismatchException $e) {
-        expect($e->pendingApprovals->map->toArray()->all())->toBe([
+    } catch (ApprovalMismatchException $approvalMismatchException) {
+        expect($approvalMismatchException->pendingApprovals->map->toArray()->all())->toBe([
             ['id' => 'call-1', 'tool' => 'delete_file', 'arguments' => ['path' => 'x'], 'reason' => 'Destructive operation.'],
         ]);
     }
 });
 
-test('resolving approval results does not require the resolver to be the paused turn\'s participant', function (): void {
+test("resolving approval results does not require the resolver to be the paused turn's participant", function (): void {
     $store = new DatabaseConversationStore;
     $conversationId = $store->storeConversation('user', 1, 'Tool conversation');
 
@@ -1821,7 +1821,6 @@ function storedConversationMessageAttributes(string $id, string $conversationId,
         'usage' => '[]',
         'meta' => '[]',
         'status' => MessageStatus::Completed,
-        'status' => MessageStatus::Completed,
         'created_at' => now(),
         'updated_at' => now(),
     ];
@@ -1859,7 +1858,7 @@ function insertAssistantTurn(string $conversationId, string $id, string $content
     }
 
     $steps = array_map(fn (array $step): array => [...$step, 'tool_calls' => array_map(
-        fn (array $toolCall) => array_key_exists($toolCall['id'], $pending ?? []) ? [...$toolCall, 'approval_reason' => $pending[$toolCall['id']]] : $toolCall,
+        fn (array $toolCall): array => array_key_exists($toolCall['id'], $pending ?? []) ? [...$toolCall, 'approval_reason' => $pending[$toolCall['id']]] : $toolCall,
         $step['tool_calls'],
     )], $steps);
 

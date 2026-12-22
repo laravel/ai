@@ -10,6 +10,7 @@ use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Ai\Exceptions\ApprovalMismatchException;
 use Laravel\Ai\Exceptions\InvalidToolInputException;
+use Laravel\Ai\Responses\AgentResponse;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Streaming\Events\ToolResult as ToolResultEvent;
 use Tests\Fixtures\Agents\AskingAgent;
@@ -57,11 +58,11 @@ function askUserReply(): array
     ];
 }
 
-beforeEach(function () {
+beforeEach(function (): void {
     Config::set('ai.conversations.generate_title', false);
 });
 
-test('a call missing the values a tool needs pauses carrying its schema', function () {
+test('a call missing the values a tool needs pauses carrying its schema', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::response(requiresInputToolCall('ChoiceTool', [
             'question' => 'Which plan?', 'options' => ['Basic', 'Pro'],
@@ -77,7 +78,7 @@ test('a call missing the values a tool needs pauses carrying its schema', functi
         ->and($pending->arguments)->toBe(['question' => 'Which plan?', 'options' => ['Basic', 'Pro']]);
 });
 
-test('a call already carrying the values runs without a round-trip', function () {
+test('a call already carrying the values runs without a round-trip', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::sequence()
             ->push(requiresInputToolCall('SilentGeolocationTool', ['latitude' => '48.85']))
@@ -90,7 +91,7 @@ test('a call already carrying the values runs without a round-trip', function ()
         ->and($response->toolResults->sole()->result)->toBe('at: 48.85');
 });
 
-test('a value the model sets for a key only the caller may supply never reaches the tool', function () {
+test('a value the model sets for a key only the caller may supply never reaches the tool', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::sequence()
             ->push(requiresInputToolCall('ChoiceTool', ['question' => 'Which plan?', 'options' => ['Basic', 'Pro'], 'answer' => 'Pro']))
@@ -111,7 +112,7 @@ test('a value the model sets for a key only the caller may supply never reaches 
     expect($resumed->toolResults->firstWhere('id', 'toolu_1')->result)->toBe('chose: Basic');
 });
 
-test('an invalid submission renders the pause again for JSON clients', function () {
+test('an invalid submission renders the pause again for JSON clients', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::response(requiresInputToolCall('ChoiceTool', [
             'question' => 'Which plan?', 'options' => ['Basic', 'Pro'],
@@ -126,17 +127,17 @@ test('an invalid submission renders the pause again for JSON clients', function 
             ->prompt(Decisions::from(['toolu_1' => Decision::submit(['answer' => 'Gold'])]), provider: 'anthropic');
 
         $this->fail('The submission should have been refused.');
-    } catch (InvalidToolInputException $exception) {
-        $json = $exception->render(Request::create('/', 'POST', server: ['HTTP_ACCEPT' => 'application/json']));
+    } catch (InvalidToolInputException $invalidToolInputException) {
+        $json = $invalidToolInputException->render(Request::create('/', 'POST', server: ['HTTP_ACCEPT' => 'application/json']));
 
         expect($json->getStatusCode())->toBe(422)
             ->and($json->getData(true)['errors'])->toBe(['toolu_1.answer' => ['The selected answer is invalid.']])
             ->and($json->getData(true)['approvals'][0]['input_schema']['properties']['answer']['enum'])->toBe(['Basic', 'Pro'])
-            ->and($exception->render(Request::create('/', 'POST')))->toBeNull();
+            ->and($invalidToolInputException->render(Request::create('/', 'POST')))->toBeNull();
     }
 });
 
-test('an invalid submission in a batch renders every pause the retry must answer', function () {
+test('an invalid submission in a batch renders every pause the retry must answer', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::response([
             ...requiresInputToolCall('ChoiceTool', []),
@@ -158,13 +159,13 @@ test('an invalid submission in a batch renders every pause the retry must answer
             ]), provider: 'anthropic');
 
         $this->fail('The submission should have been refused.');
-    } catch (InvalidToolInputException $exception) {
-        expect(array_keys($exception->errors()))->toBe(['toolu_2.answer'])
-            ->and($exception->pendingApprovals->pluck('id')->all())->toBe(['toolu_1', 'toolu_2']);
+    } catch (InvalidToolInputException $invalidToolInputException) {
+        expect(array_keys($invalidToolInputException->errors()))->toBe(['toolu_2.answer'])
+            ->and($invalidToolInputException->pendingApprovals->pluck('id')->all())->toBe(['toolu_1', 'toolu_2']);
     }
 });
 
-test('a null value counts as missing', function () {
+test('a null value counts as missing', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::response(requiresInputToolCall('SilentGeolocationTool', ['latitude' => null])),
     ]);
@@ -174,7 +175,7 @@ test('a null value counts as missing', function () {
     expect($paused->pendingApprovals->sole()->requiresInput())->toBeTrue();
 });
 
-test('a submission changes only the keys it names, leaving the rest of the call intact', function () {
+test('a submission changes only the keys it names, leaving the rest of the call intact', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::sequence()
             ->push(requiresInputToolCall('ChoiceTool', ['question' => 'Which plan?', 'options' => ['Basic', 'Pro']]))
@@ -199,7 +200,7 @@ test('a submission changes only the keys it names, leaving the rest of the call 
         ]);
 });
 
-test('a submission ignores keys the tool did not ask for', function () {
+test('a submission ignores keys the tool did not ask for', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::sequence()
             ->push(requiresInputToolCall('ChoiceTool', ['question' => 'Which plan?', 'options' => ['Basic', 'Pro']]))
@@ -217,7 +218,7 @@ test('a submission ignores keys the tool did not ask for', function () {
     expect($resumed->toolResults->firstWhere('id', 'toolu_1')->arguments['question'])->toBe('Which plan?');
 });
 
-test('the data a tool returns reaches the client but never the model', function () {
+test('the data a tool returns reaches the client but never the model', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::sequence()
             ->push(requiresInputToolCall('ReceiptTool', ['total' => '$41.00']))
@@ -239,7 +240,7 @@ test('the data a tool returns reaches the client but never the model', function 
         ->and(json_encode($toolResult))->not->toContain('"total"');
 });
 
-test('a pause waiting on values refuses a bare approval', function () {
+test('a pause waiting on values refuses a bare approval', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::response(requiresInputToolCall('ChoiceTool', [
             'question' => 'Which plan?', 'options' => ['Basic', 'Pro'],
@@ -253,7 +254,7 @@ test('a pause waiting on values refuses a bare approval', function () {
         ->prompt(Decisions::from(['toolu_1' => true]), provider: 'anthropic');
 })->throws(ValidationException::class, 'The answer field is required.');
 
-test('a pause waiting on values refuses a wildcard approval', function () {
+test('a pause waiting on values refuses a wildcard approval', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::response(requiresInputToolCall('ChoiceTool', [
             'question' => 'Which plan?', 'options' => ['Basic', 'Pro'],
@@ -267,7 +268,7 @@ test('a pause waiting on values refuses a wildcard approval', function () {
         ->prompt(Decision::approveAll(), provider: 'anthropic');
 })->throws(ValidationException::class, 'The answer field is required.');
 
-test('a pause waiting on values refuses a submission that skips one', function () {
+test('a pause waiting on values refuses a submission that skips one', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::response(requiresInputToolCall('ChoiceTool', [
             'question' => 'Which plan?', 'options' => ['Basic', 'Pro'],
@@ -281,7 +282,7 @@ test('a pause waiting on values refuses a submission that skips one', function (
         ->prompt(Decisions::from(['toolu_1' => Decision::submit(['note' => 'later'])]), provider: 'anthropic');
 })->throws(ValidationException::class, 'The answer field is required.');
 
-test('a submission outside the schema is refused before the tool runs and the pause stays open', function () {
+test('a submission outside the schema is refused before the tool runs and the pause stays open', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::sequence()
             ->push(requiresInputToolCall('ChoiceTool', ['question' => 'Which plan?', 'options' => ['Basic', 'Pro']]))
@@ -290,7 +291,7 @@ test('a submission outside the schema is refused before the tool runs and the pa
 
     $paused = (new RememberingAskingAgent)->forUser((object) ['id' => 1])->prompt('Ask me something.', provider: 'anthropic');
 
-    expect(fn () => (new RememberingAskingAgent)
+    expect(fn (): AgentResponse => (new RememberingAskingAgent)
         ->continue($paused->conversationId, (object) ['id' => 1])
         ->prompt(Decisions::from(['toolu_1' => Decision::submit(['answer' => 'Gold'])]), provider: 'anthropic'))
         ->toThrow(ValidationException::class);
@@ -304,7 +305,7 @@ test('a submission outside the schema is refused before the tool runs and the pa
     expect($resumed->toolResults->firstWhere('id', 'toolu_1')->result)->toBe('chose: Pro');
 });
 
-test('a submitted null counts as missing', function () {
+test('a submitted null counts as missing', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::response(requiresInputToolCall('ChoiceTool', [
             'question' => 'Which plan?', 'options' => ['Basic', 'Pro'],
@@ -318,7 +319,7 @@ test('a submitted null counts as missing', function () {
         ->prompt(Decisions::from(['toolu_1' => Decision::submit(['answer' => null])]), provider: 'anthropic');
 })->throws(ValidationException::class, 'The answer field is required.');
 
-test('an edit is held to the same input schema as a submission', function () {
+test('an edit is held to the same input schema as a submission', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::response(requiresInputToolCall('ChoiceTool', [
             'question' => 'Which plan?', 'options' => ['Basic', 'Pro'],
@@ -334,7 +335,7 @@ test('an edit is held to the same input schema as a submission', function () {
         ])]), provider: 'anthropic');
 })->throws(ValidationException::class, 'The selected answer is invalid.');
 
-test('a streamed resume refuses an invalid submission before the stream starts', function () {
+test('a streamed resume refuses an invalid submission before the stream starts', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::response(requiresInputToolCall('ChoiceTool', [
             'question' => 'Which plan?', 'options' => ['Basic', 'Pro'],
@@ -348,7 +349,7 @@ test('a streamed resume refuses an invalid submission before the stream starts',
         ->stream(Decisions::from(['toolu_1' => Decision::submit(['answer' => 'Gold'])]), provider: 'anthropic');
 })->throws(ValidationException::class, 'The selected answer is invalid.');
 
-test('a pause waiting on values may still be rejected', function () {
+test('a pause waiting on values may still be rejected', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::sequence()
             ->push(requiresInputToolCall('ChoiceTool', ['question' => 'Which plan?', 'options' => ['Basic', 'Pro']]))
@@ -364,7 +365,7 @@ test('a pause waiting on values may still be rejected', function () {
     expect($resumed->toolResults->sole()->result)->toBe('Cancelled.');
 });
 
-test('an approvable tool may describe its approval with data without waiting on values', function () {
+test('an approvable tool may describe its approval with data without waiting on values', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::sequence()
             ->push(requiresInputToolCall('DescribedApprovalTool', []))
@@ -384,7 +385,7 @@ test('an approvable tool may describe its approval with data without waiting on 
     expect($resumed->toolResults->sole()->result)->toBe('deleted');
 });
 
-test('a pause waiting only on approval refuses submitted values', function () {
+test('a pause waiting only on approval refuses submitted values', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::response(requiresInputToolCall('DescribedApprovalTool', [])),
     ]);
@@ -396,7 +397,7 @@ test('a pause waiting only on approval refuses submitted values', function () {
         ->prompt(Decisions::from(['toolu_1' => Decision::submit(['confirm' => true])]), provider: 'anthropic');
 })->throws(ApprovalMismatchException::class, 'Values may only be submitted to a pause waiting on input.');
 
-test('an AG-UI rejection carrying a reason rejects a pause waiting only on approval', function () {
+test('an AG-UI rejection carrying a reason rejects a pause waiting only on approval', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::sequence()
             ->push(requiresInputToolCall('DescribedApprovalTool', []))
@@ -414,7 +415,7 @@ test('an AG-UI rejection carrying a reason rejects a pause waiting only on appro
     expect($resumed->toolResults->sole()->denied)->toBeTrue();
 });
 
-test('a tool that needs both values and approval asks for approval once it has them', function () {
+test('a tool that needs both values and approval asks for approval once it has them', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::sequence()
             ->push(requiresInputToolCall('GuardedGeolocationTool', ['latitude' => '48.85']))
@@ -433,7 +434,7 @@ test('a tool that needs both values and approval asks for approval once it has t
     expect($resumed->toolResults->sole()->result)->toBe('at: 48.85');
 });
 
-test('a tool that needs both values and approval asks for the values first', function () {
+test('a tool that needs both values and approval asks for the values first', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::response(requiresInputToolCall('GuardedGeolocationTool', [])),
     ]);
@@ -444,7 +445,7 @@ test('a tool that needs both values and approval asks for the values first', fun
         ->and($paused->pendingApprovals->sole()->reason)->toBe('Uses your location.');
 });
 
-test('a streamed tool result event carries the data the tool returned', function () {
+test('a streamed tool result event carries the data the tool returned', function (): void {
     AskingAgent::fake([
         new ToolCall('call_1', 'ReceiptTool', ['total' => '$41.00']),
         'Thanks.',
@@ -459,7 +460,7 @@ test('a streamed tool result event carries the data the tool returned', function
         ->and($event->toArray()['result'])->toBe('Total: $41.00');
 });
 
-test('the model asks, the user picks several options and types one of their own', function () {
+test('the model asks, the user picks several options and types one of their own', function (): void {
     Http::fake(['api.anthropic.com/*' => Http::sequence()->push(askUserCall())->push(askUserReply())]);
 
     $paused = (new TripPlanner)->forUser((object) ['id' => 1])->prompt('Plan 3 days in Lisbon.', provider: 'anthropic');
@@ -479,7 +480,7 @@ test('the model asks, the user picks several options and types one of their own'
         ->and($result->data['typed'])->toBe(['Fado night']);
 });
 
-test('an answer without the answers key is refused before the tool runs', function () {
+test('an answer without the answers key is refused before the tool runs', function (): void {
     Http::fake(['api.anthropic.com/*' => Http::response(askUserCall())]);
 
     $paused = (new TripPlanner)->forUser((object) ['id' => 1])->prompt('Plan 3 days in Lisbon.', provider: 'anthropic');
@@ -490,7 +491,7 @@ test('an answer without the answers key is refused before the tool runs', functi
     );
 })->throws(ValidationException::class, 'The answers field is required.');
 
-test('the user may rewrite the question and options along with the answer', function () {
+test('the user may rewrite the question and options along with the answer', function (): void {
     Http::fake(['api.anthropic.com/*' => Http::sequence()->push(askUserCall())->push(askUserReply())]);
 
     $paused = (new TripPlanner)->forUser((object) ['id' => 1])->prompt('Plan 3 days in Lisbon.', provider: 'anthropic');
@@ -508,7 +509,7 @@ test('the user may rewrite the question and options along with the answer', func
     expect($resumed->toolResults->firstWhere('id', 'toolu_ask')->result)->toBe('The user answered: Wine cellars');
 });
 
-test('an edit is held to the input schema of its edited arguments', function () {
+test('an edit is held to the input schema of its edited arguments', function (): void {
     Http::fake(['api.anthropic.com/*' => Http::response(askUserCall())]);
 
     $paused = (new TripPlanner)->forUser((object) ['id' => 1])->prompt('Plan 3 days in Lisbon.', provider: 'anthropic');
@@ -524,7 +525,7 @@ test('an edit is held to the input schema of its edited arguments', function () 
     );
 })->throws(ValidationException::class, 'The answers field must not have more than 1 items.');
 
-test('a resume asks the tool for its input only while validating the submission', function () {
+test('a resume asks the tool for its input only while validating the submission', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::sequence()
             ->push(requiresInputToolCall('ChoiceTool', ['question' => 'Which plan?', 'options' => ['Basic', 'Pro']]))

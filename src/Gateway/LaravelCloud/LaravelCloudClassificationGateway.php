@@ -16,12 +16,13 @@ use Laravel\Ai\Gateway\Concerns\ResolvesInlineImages;
 class LaravelCloudClassificationGateway implements ClassificationGateway
 {
     use AnswersQuestions;
-    use Concerns\HandlesLaravelCloudErrors, HandlesFailoverErrors {
+    use Concerns\HandlesLaravelCloudErrors {
         Concerns\HandlesLaravelCloudErrors::isInvalidApiKey insteadof HandlesFailoverErrors;
         Concerns\HandlesLaravelCloudErrors::overloadedStatusCodes insteadof HandlesFailoverErrors;
     }
     use Concerns\ResolvesLaravelCloudUrl;
     use CreatesClient;
+    use HandlesFailoverErrors;
     use ResolvesInlineImages;
 
     /**

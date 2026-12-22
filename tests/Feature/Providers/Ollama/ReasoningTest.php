@@ -49,7 +49,7 @@ test('streaming emits reasoning events before the text', function (): void {
         ->and(ReasoningDelta::combine($events))->toBe('Let me think...');
 });
 
-test('prompt sends a tool step\'s thinking back with its tool call', function (): void {
+test("prompt sends a tool step's thinking back with its tool call", function (): void {
     Http::fake(['*' => Http::sequence([
         Http::response([
             'model' => 'qwen3.5:9b',
@@ -94,7 +94,7 @@ test('prompt sends no thinking back for a tool step that did not think', functio
     expect($assistant)->not->toHaveKey('thinking');
 });
 
-test('stream sends a tool step\'s thinking back with its tool call', function (): void {
+test("stream sends a tool step's thinking back with its tool call", function (): void {
     Http::fake(['*' => Http::sequence([
         Http::response($this->ndjsonPayload([
             ['model' => 'qwen3.5:9b', 'message' => ['role' => 'assistant', 'thinking' => 'I should generate '], 'done' => false],

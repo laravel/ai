@@ -8,6 +8,7 @@ use Laravel\Ai\Exceptions\InvalidApiKeyException;
 use Laravel\Ai\Exceptions\ProviderConnectionException;
 use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Exceptions\RateLimitedException;
+use Laravel\Ai\Responses\AgentResponse;
 use Laravel\Ai\Responses\Data\FinishReason;
 use Tests\Fixtures\Agents\AssistantAgent;
 
@@ -122,8 +123,8 @@ test('a withheld answer is reported as a content filter finish reason', function
     expect($response->steps->last()->finishReason)->toBe(FinishReason::ContentFilter);
 });
 
-test('connection failure throws a failoverable provider connection exception', function () {
-    Http::fake(fn () => throw new ConnectionException('Connection refused'));
+test('connection failure throws a failoverable provider connection exception', function (): void {
+    Http::fake(fn (): never => throw new ConnectionException('Connection refused'));
 
     (new AssistantAgent)->prompt(
         'Hi',
@@ -131,7 +132,7 @@ test('connection failure throws a failoverable provider connection exception', f
     );
 })->throws(ProviderConnectionException::class);
 
-test('connection failure fails over to the next provider', function () {
+test('connection failure fails over to the next provider', function (): void {
     config([
         'ai.providers.primary' => ['driver' => 'gemini', 'key' => 'test-key'],
         'ai.providers.backup' => ['driver' => 'gemini', 'key' => 'test-key'],
@@ -192,6 +193,6 @@ test('a permission error unrelated to the API key stays a request exception', fu
         ]]], 403),
     ]);
 
-    expect(fn () => (new AssistantAgent)->prompt('Hi', provider: 'gemini'))
+    expect(fn (): AgentResponse => (new AssistantAgent)->prompt('Hi', provider: 'gemini'))
         ->toThrow(fn (RequestException $e) => expect($e)->not->toBeInstanceOf(InvalidApiKeyException::class));
 });

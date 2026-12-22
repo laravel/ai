@@ -110,8 +110,8 @@ test('a one-hour messages cache requires earlier caches to use the same ttl', fu
         messages: [new UserMessage('Hi')],
     );
 })->with([
-    'instructions' => fn () => new #[CacheInstructions('5m')] #[CacheMessages('1h')] class extends PromptCacheAgent {},
-    'tool definitions' => fn () => new #[CacheToolDefinitions('5m')] #[CacheMessages('1h')] class extends PromptCacheAgent {},
+    'instructions' => fn (): PromptCacheAgent => new #[CacheInstructions('5m')] #[CacheMessages('1h')] class extends PromptCacheAgent {},
+    'tool definitions' => fn (): PromptCacheAgent => new #[CacheToolDefinitions('5m')] #[CacheMessages('1h')] class extends PromptCacheAgent {},
 ])->throws(InvalidArgumentException::class, 'A one-hour messages cache requires the instructions and tool definitions caches to also use a one-hour TTL.');
 
 test('a one-hour messages cache is not validated when automatic caching replaces it', function (): void {

@@ -114,7 +114,7 @@ test('it resolves object and closure sources and lets the earliest source win a 
 
     $tool = new LoadSkill([
         new Skill('invoices', 'Review invoices.', 'Check the totals.', ['notes.md' => 'Notes.']),
-        fn () => [new Skill('pdf', 'From the closure.', 'Closure body.')],
+        fn (): array => [new Skill('pdf', 'From the closure.', 'Closure body.')],
         $this->skills,
     ]);
 
@@ -179,7 +179,7 @@ test('it parses frontmatter as YAML', function (): void {
 test('it throws on frontmatter that is not valid YAML', function (): void {
     $path = skill('pdf', "name: pdf\ndescription: Use when: handling PDFs.");
 
-    expect(fn () => (new LoadSkill([$this->skills]))->description())
+    expect(fn (): Stringable|string => (new LoadSkill([$this->skills]))->description())
         ->toThrow(ParseException::class, realpath($path).'/SKILL.md');
 });
 

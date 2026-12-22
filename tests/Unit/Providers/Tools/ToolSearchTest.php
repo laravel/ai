@@ -4,7 +4,7 @@ use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Providers\Tools\ToolSearch;
 use Tests\Fixtures\Tools\DeferredTool;
 
-test('withTools returns a new instance preserving the strategy and provider options', function () {
+test('withTools returns a new instance preserving the strategy and provider options', function (): void {
     $tool = new DeferredTool;
     $original = (new ToolSearch(strategy: 'bm25'))
         ->withProviderOptions(['cache_control' => ['type' => 'ephemeral']]);
@@ -18,15 +18,15 @@ test('withTools returns a new instance preserving the strategy and provider opti
         ->and($updated->providerOptions(Lab::Anthropic))->toBe(['cache_control' => ['type' => 'ephemeral']]);
 });
 
-test('carries provider options for a specific provider', function () {
+test('carries provider options for a specific provider', function (): void {
     $search = (new ToolSearch)->withProviderOptions(
-        fn (Lab $provider) => $provider === Lab::Anthropic ? ['cache_control' => ['type' => 'ephemeral']] : null,
+        fn (Lab $provider): ?array => $provider === Lab::Anthropic ? ['cache_control' => ['type' => 'ephemeral']] : null,
     );
 
     expect($search->providerOptions(Lab::Anthropic))->toBe(['cache_control' => ['type' => 'ephemeral']])
         ->and($search->providerOptions(Lab::OpenAI))->toBe([]);
 });
 
-test('rejects an unknown search strategy', function () {
+test('rejects an unknown search strategy', function (): void {
     new ToolSearch(strategy: 'semantic');
 })->throws(InvalidArgumentException::class, 'Invalid tool search strategy [semantic]');

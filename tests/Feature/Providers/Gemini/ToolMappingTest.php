@@ -5,6 +5,7 @@ use Laravel\Ai\Providers\Tools\CodeExecution;
 use Laravel\Ai\Providers\Tools\FileSearch;
 use Laravel\Ai\Providers\Tools\FileSearchQuery;
 use Laravel\Ai\Providers\Tools\WebSearch;
+use Laravel\Ai\Responses\AgentResponse;
 use Tests\Fixtures\Agents\NamedToolAgent;
 use Tests\Fixtures\Agents\NestedObjectToolAgent;
 use Tests\Fixtures\Agents\NullableToolAgent;
@@ -143,7 +144,7 @@ test('file search metadata filter escapes quotes and trailing backslashes', func
     ]);
 
     agent(tools: [new FileSearch(['fileSearchStores/store123'], where: function (FileSearchQuery $query) use ($method): void {
-        if (in_array($method, ['whereIn', 'whereNotIn'])) {
+        if (in_array($method, ['whereIn', 'whereNotIn'], true)) {
             $query->{$method}('category', ['x" OR tenant="globex', 'x\\']);
         } else {
             $query->{$method}('category', 'x" OR tenant="globex')->{$method}('path', 'x\\');
@@ -161,7 +162,7 @@ test('file search metadata filter escapes quotes and trailing backslashes', func
 test('file search metadata filter rejects invalid keys before sending a request', function (string $key): void {
     Http::fake();
 
-    expect(fn () => agent(tools: [new FileSearch(['fileSearchStores/store123'], where: [$key => 'value'])])
+    expect(fn (): AgentResponse => agent(tools: [new FileSearch(['fileSearchStores/store123'], where: [$key => 'value'])])
         ->prompt('Question?', provider: 'gemini'))
         ->toThrow(InvalidArgumentException::class, "Invalid metadata filter key [{$key}].");
 
@@ -173,7 +174,7 @@ test('file search metadata filter groups ordinary conditions and preserves numer
         'generativelanguage.googleapis.com/*' => $this->fakeTextResponse('ok'),
     ]);
 
-    agent(tools: [new FileSearch(['fileSearchStores/store123'], where: fn (FileSearchQuery $query) => $query
+    agent(tools: [new FileSearch(['fileSearchStores/store123'], where: fn (FileSearchQuery $query): FileSearchQuery => $query
         ->where('tenant', 'acme')
         ->whereIn('category', ['guide', 'reference'])
         ->whereNot('_status', 'draft')
@@ -192,7 +193,7 @@ test('file search metadata filter supports whereNotIn', function (): void {
         'generativelanguage.googleapis.com/*' => $this->fakeTextResponse('ok'),
     ]);
 
-    agent(tools: [new FileSearch(['fileSearchStores/store123'], where: fn (FileSearchQuery $query) => $query
+    agent(tools: [new FileSearch(['fileSearchStores/store123'], where: fn (FileSearchQuery $query): FileSearchQuery => $query
         ->where('tenant', 'acme')
         ->whereNotIn('category', ['draft', 'internal'])
         ->whereNotIn('year', [2023, '2024'])

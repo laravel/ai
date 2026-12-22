@@ -13,6 +13,7 @@ use Laravel\Ai\Contracts\Providers\TextProvider;
 use Laravel\Ai\Contracts\RemembersConversations;
 use Laravel\Ai\Exceptions\InvalidToolInputException;
 use Laravel\Ai\Gateway\ParentInvocation;
+use Laravel\Ai\Gateway\RunContext;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Models\Conversation;
 use Laravel\Ai\Prompts\AgentPrompt;
@@ -53,16 +54,16 @@ class RememberConversation
 
         try {
             $response = $next($prompt);
-        } catch (Throwable $exception) {
-            $this->rememberFailedTurn($prompt, $exception, $pendingConversationId);
+        } catch (Throwable $throwable) {
+            $this->rememberFailedTurn($prompt, $throwable, $pendingConversationId);
 
-            throw $exception;
+            throw $throwable;
         }
 
         // A stream fails while it is being consumed, long after this pipeline returned, so it reports back here...
         if ($response instanceof StreamableAgentResponse) {
-            $response->catch(fn (Throwable $exception) => $this->rememberFailedTurn(
-                $prompt, $exception, $pendingConversationId, retryable: ! $response->hasYielded(),
+            $response->catch(fn (Throwable $throwable) => $this->rememberFailedTurn(
+                $prompt, $throwable, $pendingConversationId, retryable: ! $response->hasYielded(),
             ));
         }
 
@@ -125,7 +126,7 @@ class RememberConversation
 
         $prompt->setRunContext(null);
 
-        if ($context === null || ! $this->shouldRememberTurn($agent, $prompt)) {
+        if (! $context instanceof RunContext || ! $this->shouldRememberTurn($agent, $prompt)) {
             return;
         }
 

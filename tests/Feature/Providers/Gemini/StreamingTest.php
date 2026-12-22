@@ -417,8 +417,8 @@ describe('error handling', function (): void {
 
         try {
             $this->collectStreamEvents();
-        } catch (StreamErrorException $exception) {
-            $error = $exception->error;
+        } catch (StreamErrorException $streamErrorException) {
+            $error = $streamErrorException->error;
         }
 
         expect($error)->toBeInstanceOf(Error::class)->type->toBe('overloaded')->message->toBe('Server overloaded');

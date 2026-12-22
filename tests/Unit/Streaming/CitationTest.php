@@ -9,7 +9,7 @@ function citation(string $url, ?string $title = null): Citation
     return new Citation(uniqid(), 'message-1', new UrlCitation($url, $title), time());
 }
 
-test('combine collects the sources a run cited', function () {
+test('combine collects the sources a run cited', function (): void {
     $citations = Citation::combine([
         citation('https://laravel.com/docs', 'Laravel Documentation'),
         citation('https://laravel.com/docs/mcp', 'Laravel MCP'),
@@ -20,7 +20,7 @@ test('combine collects the sources a run cited', function () {
         ->and($citations->first()->title)->toBe('Laravel Documentation');
 });
 
-test('combine keeps every mention, the way a generated response does', function () {
+test('combine keeps every mention, the way a generated response does', function (): void {
     // The generated path records every mention, so the streamed path does too...
     $citations = Citation::combine([
         citation('https://laravel.com/docs', 'Laravel Documentation'),
@@ -36,7 +36,7 @@ test('combine keeps every mention, the way a generated response does', function 
         ]);
 });
 
-test('combine ignores events that are not citations', function () {
+test('combine ignores events that are not citations', function (): void {
     $citations = Citation::combine([
         new TextDelta(uniqid(), 'message-1', 'Laravel MCP ships a server.', time()),
         citation('https://laravel.com/docs/mcp'),
@@ -45,7 +45,7 @@ test('combine ignores events that are not citations', function () {
     expect($citations)->toHaveCount(1);
 });
 
-test('combine returns nothing when the run cited nothing', function () {
+test('combine returns nothing when the run cited nothing', function (): void {
     expect(Citation::combine([
         new TextDelta(uniqid(), 'message-1', 'It is 12°C.', time()),
     ]))->toBeEmpty();

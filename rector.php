@@ -2,16 +2,21 @@
 
 declare(strict_types=1);
 
+use Rector\CodeQuality\Rector\Isset_\IssetOnPropertyObjectToPropertyExistsRector;
 use Rector\Config\RectorConfig;
 use Rector\DeadCode\Rector\For_\RemoveDeadIfForeachForRector;
 use Rector\DeadCode\Rector\For_\RemoveDeadLoopRector;
+use Rector\DeadCode\Rector\If_\ReduceAlwaysFalseIfOrRector;
 use Rector\Php80\Rector\Class_\ClassPropertyAssignToConstructorPromotionRector;
 use Rector\Php81\Rector\Property\ReadOnlyPropertyRector;
+use Rector\TypeDeclaration\Rector\ArrowFunction\AddArrowFunctionReturnTypeRector;
 use Rector\TypeDeclaration\Rector\FuncCall\AddArrayFunctionClosureParamTypeRector;
 use Rector\TypeDeclaration\Rector\FunctionLike\AddClosureParamTypeForArrayMapRector;
 use Rector\TypeDeclaration\Rector\FunctionLike\AddClosureParamTypeForArrayReduceRector;
 use Rector\TypeDeclaration\Rector\StmtsAwareInterface\SafeDeclareStrictTypesRector;
+use RectorLaravel\Rector\Class_\AppendsPropertyToAppendsAttributeRector;
 use RectorLaravel\Rector\Class_\DescriptionPropertyToDescriptionAttributeRector;
+use RectorLaravel\Rector\Class_\EmptyGuardedPropertyToUnguardedAttributeRector;
 use RectorLaravel\Rector\Class_\SignaturePropertyToSignatureAttributeRector;
 use RectorLaravel\Rector\Class_\TablePropertyToTableAttributeRector;
 use RectorLaravel\Rector\Class_\WithoutIncrementingPropertyToWithoutIncrementingAttributeRector;
@@ -40,6 +45,15 @@ return RectorConfig::configure()
         // The console command attributes require Laravel 13, but Laravel 12 is still supported.
         DescriptionPropertyToDescriptionAttributeRector::class,
         SignaturePropertyToSignatureAttributeRector::class,
+        // The Appends and Unguarded model attributes require Laravel 13, but Laravel 12 is still supported.
+        AppendsPropertyToAppendsAttributeRector::class,
+        EmptyGuardedPropertyToUnguardedAttributeRector::class,
+        // Drops runtime checks that rely on docblock types, such as array_is_list() on user input.
+        ReduceAlwaysFalseIfOrRector::class,
+        // property_exists() is not isset(): it ignores magic properties.
+        IssetOnPropertyObjectToPropertyExistsRector::class,
+        // Types a Pest toThrow() callback as Pest\Mixins\Expectation, but Pest returns Pest\Expectation.
+        AddArrowFunctionReturnTypeRector::class => [__DIR__.'/tests/Unit/Gateway/InvokesToolsTest.php'],
     ])
     ->withPreparedSets(
         deadCode: true,

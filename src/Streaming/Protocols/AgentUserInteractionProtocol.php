@@ -235,7 +235,7 @@ class AgentUserInteractionProtocol extends StreamProtocol
             'runId' => $this->runId,
             ...$messageIds,
             ...$attributes,
-            ...($messageIds ? ['metadata' => [...($attributes['metadata'] ?? []), ...$messageIds]] : []),
+            ...($messageIds !== [] ? ['metadata' => [...($attributes['metadata'] ?? []), ...$messageIds]] : []),
         ];
     }
 
@@ -247,7 +247,7 @@ class AgentUserInteractionProtocol extends StreamProtocol
     protected function completionAttributes(?TextUsage $usage, ?string $reason, ?string $provider, ?string $model): array
     {
         return [
-            ...($usage !== null ? ['usage' => [Arr::whereNotNull([
+            ...($usage instanceof TextUsage ? ['usage' => [Arr::whereNotNull([
                 'provider' => $provider,
                 'model' => $model,
                 'inputTokens' => $usage->inputTokens,
@@ -268,7 +268,7 @@ class AgentUserInteractionProtocol extends StreamProtocol
     protected function interrupts(ToolApprovalRequest $event): array
     {
         return $event->pendingApprovals
-            ->map(fn (PendingApproval $approval) => AgentUserInteraction::interrupt(
+            ->map(fn (PendingApproval $approval): array => AgentUserInteraction::interrupt(
                 $approval->id, $approval->reason, $approval->tool, $approval->arguments, $approval->inputSchema, $approval->data,
             ))
             ->all();

@@ -262,7 +262,7 @@ test('reuses reranking gateway instance', function (): void {
     expect($gateway1)->toBe($gateway2);
 });
 
-test('returns assume role configuration when provided', function () {
+test('returns assume role configuration when provided', function (): void {
     $config = [
         'region' => 'us-west-2',
         'assume_role' => [
@@ -284,7 +284,7 @@ test('returns assume role configuration when provided', function () {
     ]);
 });
 
-test('assume role configuration defaults to null when not set', function () {
+test('assume role configuration defaults to null when not set', function (): void {
     $provider = new BedrockProvider([], $this->dispatcher);
     $additionalConfig = $provider->additionalConfiguration();
 

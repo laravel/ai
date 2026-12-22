@@ -46,13 +46,11 @@ test('image request is sent to the images endpoint with model and prompt', funct
 
     Image::of('A blue circle')->generate(provider: 'openrouter', model: 'black-forest-labs/flux.2-pro');
 
-    Http::assertSent(function (Request $request): bool {
-        return $request->url() === 'https://openrouter.ai/api/v1/images'
-            && json_decode($request->body(), true) === [
-                'model' => 'black-forest-labs/flux.2-pro',
-                'prompt' => 'A blue circle',
-            ];
-    });
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://openrouter.ai/api/v1/images'
+        && json_decode($request->body(), true) === [
+            'model' => 'black-forest-labs/flux.2-pro',
+            'prompt' => 'A blue circle',
+        ]);
 });
 
 test('image request maps size to aspect_ratio', function (): void {

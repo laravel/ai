@@ -83,7 +83,7 @@ test('image embeddings use the multimodal endpoint', function (): void {
         Image::fromBase64(base64_encode('image-bytes'), 'image/png'),
     ])->dimensions(1024)->generate(provider: 'voyageai', model: 'voyage-multimodal-3');
 
-    Http::assertSent(function (Request $request) {
+    Http::assertSent(function (Request $request): bool {
         $body = json_decode($request->body(), true);
 
         return $request->url() === 'https://api.voyageai.com/v1/multimodalembeddings'
@@ -100,7 +100,7 @@ test('text-only inputs use the multimodal endpoint for multimodal models', funct
 
     Embeddings::for(['red sneakers'])->dimensions(1024)->generate(provider: 'voyageai', model: 'voyage-multimodal-3.5');
 
-    Http::assertSent(function (Request $request) {
+    Http::assertSent(function (Request $request): bool {
         $body = json_decode($request->body(), true);
 
         return $request->url() === 'https://api.voyageai.com/v1/multimodalembeddings'
@@ -134,7 +134,7 @@ test('multimodal embeddings forward provider options', function (): void {
         ->dimensions(1024)
         ->generate(provider: 'voyageai', model: 'voyage-multimodal-3.5');
 
-    Http::assertSent(function (Request $request) {
+    Http::assertSent(function (Request $request): bool {
         $body = json_decode($request->body(), true);
 
         return data_get($body, 'input_type') === 'query'
@@ -161,7 +161,7 @@ test('base64 video embeddings use the multimodal endpoint', function (): void {
         Video::fromBase64(base64_encode('video-bytes'), 'video/mp4'),
     ])->dimensions(1024)->generate(provider: 'voyageai', model: 'voyage-multimodal-3.5');
 
-    Http::assertSent(function (Request $request) {
+    Http::assertSent(function (Request $request): bool {
         $body = json_decode($request->body(), true);
 
         return $request->url() === 'https://api.voyageai.com/v1/multimodalembeddings'
@@ -180,7 +180,7 @@ test('remote video embeddings preserve video urls', function (): void {
         Video::fromUrl('https://example.com/demo.mp4'),
     ])->dimensions(1024)->generate(provider: 'voyageai', model: 'voyage-multimodal-3.5');
 
-    Http::assertSent(function (Request $request) {
+    Http::assertSent(function (Request $request): bool {
         $body = json_decode($request->body(), true);
 
         return data_get($body, 'inputs.0.content.0.type') === 'video_url'
@@ -205,7 +205,7 @@ test('multimodal embeddings allow mixed media types with the same source type', 
         Video::fromUrl('https://example.com/demo.mp4'),
     ])->dimensions(1024)->generate(provider: 'voyageai', model: 'voyage-multimodal-3.5');
 
-    Http::assertSent(function (Request $request) {
+    Http::assertSent(function (Request $request): bool {
         $body = json_decode($request->body(), true);
 
         return data_get($body, 'inputs.0.content.0.type') === 'image_url'
@@ -222,7 +222,7 @@ test('multimodal embeddings allow text mixed with media inputs', function (): vo
         Video::fromUrl('https://example.com/demo.mp4'),
     ])->dimensions(1024)->generate(provider: 'voyageai', model: 'voyage-multimodal-3.5');
 
-    Http::assertSent(function (Request $request) {
+    Http::assertSent(function (Request $request): bool {
         $body = json_decode($request->body(), true);
 
         return $request->url() === 'https://api.voyageai.com/v1/multimodalembeddings'

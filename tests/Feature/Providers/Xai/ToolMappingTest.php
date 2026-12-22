@@ -201,10 +201,8 @@ test('provider tools xAI does not support are dropped after failing over to it',
     agent(tools: [new WebFetch, new WebSearch])
         ->prompt('Search', provider: ['anthropic', 'xai']);
 
-    Http::assertSent(function (Request $request): bool {
-        return str_contains($request->url(), 'api.x.ai')
-            && data_get(json_decode($request->body(), true), 'tools') === [['type' => 'web_search']];
-    });
+    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'api.x.ai')
+        && data_get(json_decode($request->body(), true), 'tools') === [['type' => 'web_search']]);
 });
 
 function fakeXaiToolMappingResponse(string $text): PromiseInterface

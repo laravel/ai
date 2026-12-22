@@ -9,6 +9,7 @@ use Laravel\Ai\Enums\MessageStatus;
 use Laravel\Ai\Events\ToolFailed;
 use Laravel\Ai\Messages\AssistantMessage;
 use Laravel\Ai\Messages\ToolResultMessage;
+use Laravel\Ai\Responses\AgentResponse;
 use Laravel\Ai\Storage\DatabaseConversationStore;
 use Tests\Fixtures\Agents\RememberingAssistantAgent;
 use Tests\Fixtures\Agents\RememberingFailingToolAgent;
@@ -56,7 +57,7 @@ test('a turn that dies after a tool ran keeps the step and its result', function
         ->pushStatus(500),
     ]);
 
-    expect(fn () => (new RememberingToolUsingAgent)->forUser((object) ['id' => 1])->prompt('Go', provider: 'anthropic'))
+    expect(fn (): AgentResponse => (new RememberingToolUsingAgent)->forUser((object) ['id' => 1])->prompt('Go', provider: 'anthropic'))
         ->toThrow(RequestException::class);
 
     $row = failedAssistantRow();
@@ -78,7 +79,7 @@ test('a failed turn replays its answered call and flags the one it never answere
 
     $agent = (new RememberingToolUsingAgent)->forUser((object) ['id' => 1]);
 
-    expect(fn () => $agent->prompt('Go', provider: 'anthropic'))->toThrow(RequestException::class);
+    expect(fn (): AgentResponse => $agent->prompt('Go', provider: 'anthropic'))->toThrow(RequestException::class);
 
     $conversationId = DB::table('agent_conversations')->value('id');
 
@@ -93,7 +94,7 @@ test('a failed turn replays its answered call and flags the one it never answere
 test('a turn that dies before any step records nothing', function (): void {
     Http::fake(['api.anthropic.com/*' => Http::response(['error' => 'boom'], 500)]);
 
-    expect(fn () => (new RememberingAssistantAgent)->forUser((object) ['id' => 1])->prompt('Go', provider: 'anthropic'))
+    expect(fn (): AgentResponse => (new RememberingAssistantAgent)->forUser((object) ['id' => 1])->prompt('Go', provider: 'anthropic'))
         ->toThrow(RequestException::class);
 
     expect(DB::table('agent_conversation_messages')->count())->toBe(0)
@@ -108,7 +109,7 @@ test('an agent with nothing to remember records nothing when it dies', function 
         ->pushStatus(500),
     ]);
 
-    expect(fn () => (new RememberingToolUsingAgent)->prompt('Go', provider: 'anthropic'))
+    expect(fn (): AgentResponse => (new RememberingToolUsingAgent)->prompt('Go', provider: 'anthropic'))
         ->toThrow(RequestException::class);
 
     expect(DB::table('agent_conversation_messages')->count())->toBe(0);
@@ -198,7 +199,7 @@ test('a turn that dies keeps the text it had already produced', function (): voi
         ->pushStatus(500),
     ]);
 
-    expect(fn () => (new RememberingToolUsingAgent)->forUser((object) ['id' => 1])->prompt('Go', provider: 'anthropic'))
+    expect(fn (): AgentResponse => (new RememberingToolUsingAgent)->forUser((object) ['id' => 1])->prompt('Go', provider: 'anthropic'))
         ->toThrow(RequestException::class);
 
     expect(failedAssistantRow()->content)->toBe('Let me generate that number.');
@@ -218,11 +219,11 @@ test('a step that dies on its second call keeps the result of the first', functi
         'usage' => ['input_tokens' => 10, 'output_tokens' => 5],
     ])]);
 
-    Event::listen(ToolFailed::class, fn (ToolFailed $event) => throw $event->exception);
+    Event::listen(ToolFailed::class, fn (ToolFailed $event): never => throw $event->exception);
 
     $agent = (new RememberingFailingToolAgent)->forUser((object) ['id' => 1]);
 
-    expect(fn () => $agent->prompt('Go', provider: 'anthropic'))->toThrow(Exception::class, 'Forced to throw exception.');
+    expect(fn (): AgentResponse => $agent->prompt('Go', provider: 'anthropic'))->toThrow(Exception::class, 'Forced to throw exception.');
 
     expect(failedAssistantRow()->steps)->json()
         ->{'0'}->tool_calls->{'0'}->toMatchArray(['id' => 'toolu_1', 'result' => 'ZEBRA-4417'])
@@ -250,7 +251,7 @@ test('a conversation opened by a failed turn is titled the way a completed one i
 
     $prompt = 'Generate a number for the quarterly report and then explain how you arrived at it in detail';
 
-    expect(fn () => (new RememberingToolUsingAgent)->forUser((object) ['id' => 1])->prompt($prompt, provider: 'anthropic'))
+    expect(fn (): AgentResponse => (new RememberingToolUsingAgent)->forUser((object) ['id' => 1])->prompt($prompt, provider: 'anthropic'))
         ->toThrow(RequestException::class);
 
     expect(DB::table('agent_conversations')->value('title'))->toContain('arrived at it');
@@ -288,11 +289,11 @@ test('a replayed interrupted call keeps the call id the Responses API pairs its 
         ]),
     ]);
 
-    Event::listen(ToolFailed::class, fn (ToolFailed $event) => throw $event->exception);
+    Event::listen(ToolFailed::class, fn (ToolFailed $event): never => throw $event->exception);
 
     $agent = (new RememberingFailingToolAgent)->forUser((object) ['id' => 1]);
 
-    expect(fn () => $agent->prompt('Go', provider: $provider))->toThrow(Exception::class, 'Forced to throw exception.');
+    expect(fn (): AgentResponse => $agent->prompt('Go', provider: $provider))->toThrow(Exception::class, 'Forced to throw exception.');
 
     (new RememberingFailingToolAgent)->continueLastConversation((object) ['id' => 1])->prompt('Again', provider: $provider);
 

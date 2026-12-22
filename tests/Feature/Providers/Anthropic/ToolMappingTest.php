@@ -62,7 +62,7 @@ test('streamed requests stream function tool input eagerly but leave provider to
         ),
     ]);
 
-    agent(tools: [new NonStrictTool, new WebSearch])->stream('Hi', provider: 'anthropic')->each(fn () => null);
+    agent(tools: [new NonStrictTool, new WebSearch])->stream('Hi', provider: 'anthropic')->each(fn (): null => null);
 
     Http::assertSent(function ($request): bool {
         $tools = collect($request->data()['tools'])->keyBy('name');
@@ -171,7 +171,7 @@ test('web search tool forwards anthropic provider options into the tool payload'
     });
 });
 
-test('web search tool sends user_location when location is set', function () {
+test('web search tool sends user_location when location is set', function (): void {
     Http::fake([
         'api.anthropic.com/*' => $this->fakeTextResponse('ok'),
     ]);
@@ -179,7 +179,7 @@ test('web search tool sends user_location when location is set', function () {
     agent(tools: [(new WebSearch)->location(city: 'Warsaw', country: 'PL')])
         ->prompt('Search', provider: 'anthropic');
 
-    Http::assertSent(function ($request) {
+    Http::assertSent(function ($request): bool {
         $tool = collect($request->data()['tools'] ?? [])->firstWhere('name', 'web_search');
 
         return data_get($tool, 'user_location.type') === 'approximate'
@@ -188,21 +188,21 @@ test('web search tool sends user_location when location is set', function () {
     });
 });
 
-test('web search tool omits user_location when no location set', function () {
+test('web search tool omits user_location when no location set', function (): void {
     Http::fake([
         'api.anthropic.com/*' => $this->fakeTextResponse('ok'),
     ]);
 
     agent(tools: [new WebSearch])->prompt('Search', provider: 'anthropic');
 
-    Http::assertSent(function ($request) {
+    Http::assertSent(function ($request): bool {
         $tool = collect($request->data()['tools'] ?? [])->firstWhere('name', 'web_search');
 
         return ! array_key_exists('user_location', $tool);
     });
 });
 
-test('web fetch tool sends allowed_domains', function () {
+test('web fetch tool sends allowed_domains', function (): void {
     Http::fake([
         'api.anthropic.com/*' => $this->fakeTextResponse('ok'),
     ]);
@@ -210,7 +210,7 @@ test('web fetch tool sends allowed_domains', function () {
     agent(tools: [(new WebFetch)->allow(['laravel.com', 'php.net'])])
         ->prompt('Fetch', provider: 'anthropic');
 
-    Http::assertSent(function ($request) {
+    Http::assertSent(function ($request): bool {
         $tool = collect($request->data()['tools'] ?? [])->firstWhere('name', 'web_fetch');
 
         return data_get($tool, 'type') === 'web_fetch_20250910'
@@ -218,21 +218,21 @@ test('web fetch tool sends allowed_domains', function () {
     });
 });
 
-test('web fetch tool omits max_uses when none is set', function () {
+test('web fetch tool omits max_uses when none is set', function (): void {
     Http::fake([
         'api.anthropic.com/*' => $this->fakeTextResponse('ok'),
     ]);
 
     agent(tools: [new WebFetch])->prompt('Fetch', provider: 'anthropic');
 
-    Http::assertSent(function ($request) {
+    Http::assertSent(function ($request): bool {
         $tool = collect($request->data()['tools'] ?? [])->firstWhere('name', 'web_fetch');
 
         return $tool !== null && ! array_key_exists('max_uses', $tool);
     });
 });
 
-test('web fetch tool forwards provider options', function () {
+test('web fetch tool forwards provider options', function (): void {
     Http::fake([
         'api.anthropic.com/*' => $this->fakeTextResponse('ok'),
     ]);
@@ -244,7 +244,7 @@ test('web fetch tool forwards provider options', function () {
 
     agent(tools: [$fetch])->prompt('Fetch', provider: 'anthropic');
 
-    Http::assertSent(function ($request) {
+    Http::assertSent(function ($request): bool {
         $tool = collect($request->data()['tools'] ?? [])->firstWhere('name', 'web_fetch');
 
         return data_get($tool, 'citations.enabled') === true
@@ -363,14 +363,14 @@ test('web search reports only the sources the answer cites', function (): void {
         ->toBe([['https://laravel-news.com/laravel-13', 'Laravel 13']]);
 });
 
-test('web fetch tool forwards a custom max_uses', function () {
+test('web fetch tool forwards a custom max_uses', function (): void {
     Http::fake([
         'api.anthropic.com/*' => $this->fakeTextResponse('ok'),
     ]);
 
     agent(tools: [(new WebFetch)->max(3)])->prompt('Fetch', provider: 'anthropic');
 
-    Http::assertSent(function ($request) {
+    Http::assertSent(function ($request): bool {
         $tool = collect($request->data()['tools'] ?? [])->firstWhere('name', 'web_fetch');
 
         return data_get($tool, 'max_uses') === 3;

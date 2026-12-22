@@ -251,7 +251,7 @@ test('each step of a stored tool loop continues from the interaction before it',
         ->and($recorded[2][0]->data()['input'][0]['call_id'])->toBe('call_2');
 });
 
-test('a stored interaction continues from the caller\'s own previous interaction only on the first step', function (): void {
+test("a stored interaction continues from the caller's own previous interaction only on the first step", function (): void {
     Http::fake([
         'generativelanguage.googleapis.com/*' => Http::sequence([
             $this->fakeUniqueToolCallResponse(),

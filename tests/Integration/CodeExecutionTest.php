@@ -6,7 +6,7 @@ use Laravel\Ai\Streaming\Events\TextDelta;
 
 use function Laravel\Ai\agent;
 
-test('agents answer using the hosted code execution tool', function (string $provider, string $apiKey, string $model) {
+test('agents answer using the hosted code execution tool', function (string $provider, string $apiKey, string $model): void {
     requiresApiKey($apiKey);
 
     $response = agent(
@@ -21,7 +21,7 @@ test('agents answer using the hosted code execution tool', function (string $pro
     expect($response->text)->toContain('914b82ea0d8d6269b1eb6a8ea80c929ea3035c7286daa71bfafb051a16fd3a9e');
 })->with('code-execution-providers');
 
-test('agents stream provider tool events while using the hosted code execution tool', function (string $provider, string $apiKey, string $model) {
+test('agents stream provider tool events while using the hosted code execution tool', function (string $provider, string $apiKey, string $model): void {
     requiresApiKey($apiKey);
 
     $response = agent(

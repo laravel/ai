@@ -173,7 +173,7 @@ describe('prompt responses', function (): void {
             ->and($response->text)->toEqual('Hello');
     });
 
-    test('agents can fake paused approval responses and assert resume prompts', function () {
+    test('agents can fake paused approval responses and assert resume prompts', function (): void {
         ConversationalAgent::fake([
             AgentResponse::fakeWithPendingApprovals([
                 new PendingApproval('call-1', 'DeleteFile', ['path' => 'config/app.php'], 'Deletes a file'),
@@ -188,12 +188,10 @@ describe('prompt responses', function (): void {
 
         (new ConversationalAgent)->prompt(Decisions::from(['call-1' => true]));
 
-        ConversationalAgent::assertPrompted(function (AgentPrompt $prompt) {
-            return $prompt->approvalDecisions?->get('call-1')?->isApproved() === true;
-        });
+        ConversationalAgent::assertPrompted(fn (AgentPrompt $prompt): bool => $prompt->approvalDecisions?->get('call-1')?->isApproved() === true);
     });
 
-    test('faked paused approval responses persist the pending tool call', function () {
+    test('faked paused approval responses persist the pending tool call', function (): void {
         Config::set('ai.conversations.generate_title', false);
 
         $approval = new PendingApproval('call-1', 'ApprovableNumberGenerator', [], 'Needs approval');
@@ -642,7 +640,7 @@ describe('timeout handling', function (): void {
             ->and($revised->prompt)->toEqual('Revised prompt');
     });
 
-    test('revising a resume prompt is a no-op since it carries no prompt text', function () {
+    test('revising a resume prompt is a no-op since it carries no prompt text', function (): void {
         $prompt = new AgentPrompt(
             new AssistantAgent,
             '',

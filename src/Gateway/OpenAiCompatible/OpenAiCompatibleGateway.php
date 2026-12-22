@@ -94,7 +94,7 @@ class OpenAiCompatibleGateway implements EmbeddingGateway, StepTextGateway, Tran
         }
 
         return $embeddings->map(function (mixed $embedding): array {
-            if (! is_array($embedding) || $embedding === [] || array_filter($embedding, 'is_numeric') !== $embedding) {
+            if (! is_array($embedding) || $embedding === [] || array_filter($embedding, is_numeric(...)) !== $embedding) {
                 throw new AiException('OpenAI-compatible Error: [invalid_response] The response contained an invalid embedding vector.');
             }
 

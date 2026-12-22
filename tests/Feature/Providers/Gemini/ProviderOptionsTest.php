@@ -6,7 +6,6 @@ use Laravel\Ai\Contracts\HasProviderOptions;
 use Laravel\Ai\Contracts\HasTools;
 use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Promptable;
-use Laravel\Ai\ToolChoice;
 use Tests\Fixtures\Agents\AssistantAgent;
 use Tests\Fixtures\Agents\ProviderOptionsAgent;
 use Tests\Fixtures\Agents\ProviderOptionsWithToolsAgent;
@@ -210,7 +209,7 @@ test('a tool choice option replaces the value built from the agent tool choice',
             return [new RandomNumberGenerator];
         }
 
-        public function toolChoice(): ToolChoice|string|array|null
+        public function toolChoice(): string
         {
             return 'required';
         }

@@ -45,7 +45,7 @@ trait Reranks
                 $timeout,
                 $providerOptions,
             ),
-            fn (Throwable $exception) => new RerankingFailed($invocationId, $this, $model, $prompt, $exception),
+            fn (Throwable $exception): RerankingFailed => new RerankingFailed($invocationId, $this, $model, $prompt, $exception),
         ), fn (RerankingResponse $response) => $this->events->dispatch(new Reranked(
             $invocationId, $this, $model, $prompt, $response,
         )));

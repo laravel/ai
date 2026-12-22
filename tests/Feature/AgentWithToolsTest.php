@@ -14,6 +14,7 @@ use Laravel\Ai\Exceptions\NoSuchToolException;
 use Laravel\Ai\PendingStep;
 use Laravel\Ai\Promptable;
 use Laravel\Ai\Prompts\AgentPrompt;
+use Laravel\Ai\Responses\AgentResponse;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Skills\Skill;
 use Laravel\Ai\Tools\LoadSkill;
@@ -121,7 +122,7 @@ test('a paused approval resumes only when the runtime tools are re-applied', fun
         ]],
     ]);
 
-    expect(fn () => (new AssistantAgent)
+    expect(fn (): AgentResponse => (new AssistantAgent)
         ->withMessages($chat->history())
         ->prompt($chat, provider: 'anthropic'))->toThrow(NoSuchToolException::class);
 
@@ -159,7 +160,7 @@ test('an ungated tool call in the resumed history is settled instead of executed
         ->withMessages($chat->history())
         ->prompt($chat, provider: 'anthropic');
 
-    Http::assertSent(fn (Request $request) => str_contains($request->body(), 'was not pending approval')
+    Http::assertSent(fn (Request $request): bool => str_contains($request->body(), 'was not pending approval')
         && ! str_contains($request->body(), 'Forced to throw'));
 });
 

@@ -1,6 +1,7 @@
 <?php
 
 use GuzzleHttp\Promise\Create;
+use GuzzleHttp\Promise\PromiseInterface;
 use GuzzleHttp\Psr7\NoSeekStream;
 use GuzzleHttp\Psr7\Response as Psr7Response;
 use GuzzleHttp\Psr7\Utils;
@@ -26,6 +27,7 @@ use Laravel\Ai\Messages\AssistantMessage;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Providers\LaravelCloudProvider;
 use Laravel\Ai\Responses\AgentResponse;
+use Laravel\Ai\Responses\EmbeddingsResponse;
 use Laravel\Ai\Streaming\Events\StreamEnd;
 use Laravel\Ai\Streaming\Events\StreamStart;
 use Tests\Fixtures\Agents\LabProviderOptionsAgent;
@@ -229,10 +231,10 @@ test('provider file IDs are rejected on both routes', function (string $model, o
 
     Http::assertNothingSent();
 })->with([
-    'anthropic image' => fn () => ['anthropic/claude-sonnet-5', Image::fromId('file_1')],
-    'anthropic document' => fn () => ['anthropic/claude-sonnet-5', Document::fromId('file_1')],
-    'responses image' => fn () => ['openai/gpt-5-4', Image::fromId('file_1')],
-    'responses document' => fn () => ['openai/gpt-5-4', Document::fromId('file_1')],
+    'anthropic image' => fn (): array => ['anthropic/claude-sonnet-5', Image::fromId('file_1')],
+    'anthropic document' => fn (): array => ['anthropic/claude-sonnet-5', Document::fromId('file_1')],
+    'responses image' => fn (): array => ['openai/gpt-5-4', Image::fromId('file_1')],
+    'responses document' => fn (): array => ['openai/gpt-5-4', Document::fromId('file_1')],
 ]);
 
 test('remote file URLs are rejected on both routes', function (string $model, object $attachment): void {
@@ -243,10 +245,10 @@ test('remote file URLs are rejected on both routes', function (string $model, ob
 
     Http::assertNothingSent();
 })->with([
-    'anthropic image' => fn () => ['anthropic/claude-sonnet-5', Image::fromUrl('https://files.example.com/logo.png')],
-    'anthropic document' => fn () => ['anthropic/claude-sonnet-5', Document::fromUrl('https://files.example.com/report.pdf')],
-    'responses image' => fn () => ['openai/gpt-5-4', Image::fromUrl('https://files.example.com/logo.png')],
-    'responses document' => fn () => ['openai/gpt-5-4', Document::fromUrl('https://files.example.com/report.pdf')],
+    'anthropic image' => fn (): array => ['anthropic/claude-sonnet-5', Image::fromUrl('https://files.example.com/logo.png')],
+    'anthropic document' => fn (): array => ['anthropic/claude-sonnet-5', Document::fromUrl('https://files.example.com/report.pdf')],
+    'responses image' => fn (): array => ['openai/gpt-5-4', Image::fromUrl('https://files.example.com/logo.png')],
+    'responses document' => fn (): array => ['openai/gpt-5-4', Document::fromUrl('https://files.example.com/report.pdf')],
 ]);
 
 test('a Claude turn paused for approval is replayed generically when resumed on the Open Responses route', function (): void {
@@ -414,15 +416,15 @@ test('the Open Responses route uses the same error handling', function (): void 
 });
 
 test('streamed error responses keep the gateway message', function (string $model, int $status, array $body): void {
-    Http::fake(fn () => Create::promiseFor(new Psr7Response($status, ['Content-Type' => 'application/json'], new NoSeekStream(Utils::streamFor(json_encode($body))))));
+    Http::fake(fn (): PromiseInterface => Create::promiseFor(new Psr7Response($status, ['Content-Type' => 'application/json'], new NoSeekStream(Utils::streamFor(json_encode($body))))));
 
     try {
         iterator_to_array(agent()->stream('Hello', provider: 'laravel-cloud', model: $model), false);
 
         $this->fail('The rejected request did not throw.');
-    } catch (RequestException $e) {
-        expect($e->getMessage())->toStartWith("HTTP request returned status code {$status}:\n{")
-            ->and($e->response->json())->toBe($body);
+    } catch (RequestException $requestException) {
+        expect($requestException->getMessage())->toStartWith("HTTP request returned status code {$status}:\n{")
+            ->and($requestException->response->json())->toBe($body);
     }
 })->with([
     'anthropic route' => ['claude-nonexistent-9', 404, ['type' => 'error', 'error' => ['type' => 'not_found_error', 'code' => 'unknown_model', 'message' => 'Unknown model "claude-nonexistent-9".']]],
@@ -518,7 +520,7 @@ test('embeddings and classification use the gateway error handling', function (s
 
     Http::fake(['*' => Http::response($body, $status, $headers)]);
 
-    expect(fn () => $operation === 'embeddings'
+    expect(fn (): EmbeddingsResponse|\Laravel\Ai\Responses\ClassificationResponse => $operation === 'embeddings'
         ? Embeddings::for(['Hi'])->generate(provider: 'laravel-cloud')
         : Classification::of('Hi')->question('a', new Boolean('Is it?'))->classify(provider: 'laravel-cloud'))
         ->toThrow($exception);

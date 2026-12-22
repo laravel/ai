@@ -384,8 +384,6 @@ test('request body does not escape forward slashes', function (): void {
         Document::fromString('%PDF-1.7', 'application/pdf'),
     ], provider: 'openrouter');
 
-    Http::assertSent(function (Request $request): bool {
-        return str_contains($request->body(), 'data:application/pdf;base64,')
-            && ! str_contains($request->body(), '\\/');
-    });
+    Http::assertSent(fn (Request $request): bool => str_contains($request->body(), 'data:application/pdf;base64,')
+        && ! str_contains($request->body(), '\\/'));
 });

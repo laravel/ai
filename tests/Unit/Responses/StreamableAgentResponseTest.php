@@ -55,8 +55,8 @@ test('a failure is reported to the catch callbacks once, however often the strea
         $failures[] = $exception->getMessage();
     });
 
-    expect(fn () => iterator_to_array($response))->toThrow(RuntimeException::class);
-    expect(fn () => iterator_to_array($response))->toThrow(RuntimeException::class);
+    expect(fn (): array => iterator_to_array($response))->toThrow(RuntimeException::class);
+    expect(fn (): array => iterator_to_array($response))->toThrow(RuntimeException::class);
 
     expect($failures)->toBe(['Boom.']);
 });

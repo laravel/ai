@@ -52,7 +52,7 @@ test('flushing state forgets on-demand providers but keeps configured providers'
     Ai::flushState();
 
     expect(Ai::textProvider('anthropic'))->toBe($configured)
-        ->and(fn () => Ai::textProvider($onDemand->name()))
+        ->and(fn (): TextProvider => Ai::textProvider($onDemand->name()))
         ->toThrow(InvalidArgumentException::class, 'was not built in this process');
 });
 
@@ -60,7 +60,7 @@ test('on-demand providers are flushed while the queue worker loops', function ()
     $provider = Ai::build(['driver' => 'anthropic', 'key' => 'tenant-key']);
 
     expect(Event::until(new Looping('database', 'default')))->toBeNull()
-        ->and(fn () => Ai::textProvider($provider->name()))
+        ->and(fn (): TextProvider => Ai::textProvider($provider->name()))
         ->toThrow(InvalidArgumentException::class, 'was not built in this process');
 });
 
@@ -69,7 +69,7 @@ test('on-demand providers are flushed when an octane operation terminates', func
 
     Event::dispatch('Laravel\Octane\Contracts\OperationTerminated');
 
-    expect(fn () => Ai::textProvider($provider->name()))
+    expect(fn (): TextProvider => Ai::textProvider($provider->name()))
         ->toThrow(InvalidArgumentException::class, 'was not built in this process');
 });
 

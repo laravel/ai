@@ -33,6 +33,6 @@ final readonly class Boolean implements Question
             'type' => 'boolean',
             'instructions' => $this->instructions,
             'criteria' => $this->criteria,
-        ], fn ($value) => $value !== null);
+        ], fn ($value): bool => $value !== null);
     }
 }

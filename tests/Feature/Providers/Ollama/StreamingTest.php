@@ -105,8 +105,8 @@ test('streaming error event stops stream with string payload', function (): void
 
     try {
         $this->collectStreamEvents();
-    } catch (StreamErrorException $exception) {
-        $error = $exception->error;
+    } catch (StreamErrorException $streamErrorException) {
+        $error = $streamErrorException->error;
     }
 
     expect($error)->toBeInstanceOf(Error::class)
@@ -126,8 +126,8 @@ test('streaming error event also handles structured payload', function (): void 
 
     try {
         $this->collectStreamEvents();
-    } catch (StreamErrorException $exception) {
-        $error = $exception->error;
+    } catch (StreamErrorException $streamErrorException) {
+        $error = $streamErrorException->error;
     }
 
     expect($error)->toBeInstanceOf(Error::class)

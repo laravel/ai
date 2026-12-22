@@ -222,17 +222,17 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
 
                 yield $event;
             }
-        } catch (Throwable $exception) {
+        } catch (Throwable $throwable) {
             // Taken before invoking so a re-iterated stream does not report the same failure twice...
             $callbacks = $this->catchCallbacks;
 
             $this->catchCallbacks = [];
 
             foreach ($callbacks as $callback) {
-                $callback($exception);
+                $callback($throwable);
             }
 
-            throw $exception;
+            throw $throwable;
         }
 
         $this->events = new Collection($events);

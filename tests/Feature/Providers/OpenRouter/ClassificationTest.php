@@ -9,6 +9,8 @@ use Laravel\Ai\Classification\Choice;
 use Laravel\Ai\Classification\Score;
 use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Files\Image;
+use Laravel\Ai\Files\ProviderImage;
+use Laravel\Ai\Responses\ClassificationResponse;
 use Laravel\Ai\Responses\Data\BooleanAnswer;
 use Laravel\Ai\Responses\Data\ChoiceAnswer;
 use Laravel\Ai\Responses\Data\ScoreAnswer;
@@ -170,7 +172,7 @@ test('image attachments are appended to the state as data url image parts labell
     $jpeg = file_get_contents(__DIR__.'/../../../Fixtures/Images/blue.jpg');
 
     Classification::of('A product photo uploaded by a customer.', [
-        'front' => Image::fromPath(__DIR__.'/../../../Fixtures/Images/blue.jpg')->withProviderOptions(fn ($provider) => $provider === Lab::OpenRouter ? ['custom' => 'value'] : null),
+        'front' => Image::fromPath(__DIR__.'/../../../Fixtures/Images/blue.jpg')->withProviderOptions(fn ($provider): ?array => $provider === Lab::OpenRouter ? ['custom' => 'value'] : null),
         'back' => UploadedFile::fake()->createWithContent('back.png', 'upload-bytes')->mimeType('image/png'),
     ])
         ->question('damaged', new Boolean('Is the product damaged?'))
@@ -218,12 +220,12 @@ test('webp images are sent as webp data urls', function (): void {
 test('attachments that are not inline jpeg, png, or webp images are rejected before any request', function (mixed $attachment, string $message): void {
     Http::fake();
 
-    expect(fn () => Classification::of('Inspect this.', [$attachment()])
+    expect(fn (): ClassificationResponse => Classification::of('Inspect this.', [$attachment()])
         ->question('damaged', new Boolean('Damaged?'))
         ->classify(provider: 'openrouter'))->toThrow(InvalidArgumentException::class, $message);
 
     Http::assertNothingSent();
 })->with([
-    'provider image' => [fn () => Image::fromId('file_123'), 'OpenRouter decisions only accept images with inline content; [Laravel\\Ai\\Files\\ProviderImage] given.'],
+    'provider image' => [fn (): ProviderImage => Image::fromId('file_123'), 'OpenRouter decisions only accept images with inline content; [Laravel\\Ai\\Files\\ProviderImage] given.'],
     'gif upload' => [fn () => UploadedFile::fake()->createWithContent('photo.gif', 'gif-bytes')->mimeType('image/gif'), 'OpenRouter decisions only accept JPEG, PNG, or WebP images; [image/gif] given.'],
 ]);

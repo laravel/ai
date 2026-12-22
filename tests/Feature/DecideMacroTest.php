@@ -7,7 +7,7 @@ use Laravel\Ai\Prompts\ClassificationPrompt;
 use Laravel\Ai\Responses\Data\BooleanAnswer;
 
 test('decision can be made from stringable macro', function (): void {
-    Classification::fake(fn (ClassificationPrompt $prompt) => [
+    Classification::fake(fn (ClassificationPrompt $prompt): array => [
         'decision' => new BooleanAnswer($prompt->contains('FREE MONEY') ? 0.95 : 0.05),
     ]);
 

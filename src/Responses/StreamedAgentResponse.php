@@ -46,7 +46,7 @@ class StreamedAgentResponse extends AgentResponse
 
         $this->withPendingApprovals(
             $events->whereInstanceOf(ToolApprovalRequest::class)
-                ->flatMap(fn (ToolApprovalRequest $event) => $event->pendingApprovals)
+                ->flatMap(fn (ToolApprovalRequest $event): Collection => $event->pendingApprovals)
                 ->values()
         );
 

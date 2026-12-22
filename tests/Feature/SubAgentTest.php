@@ -156,7 +156,7 @@ test('each delegation to a remembering sub-agent starts its own conversation', f
     RememberingAssistantAgent::fake(['First result', 'Second result']);
 
     $method === 'stream'
-        ? $parent->stream('Delegate both tasks')->each(fn () => null)
+        ? $parent->stream('Delegate both tasks')->each(fn (): null => null)
         : $parent->prompt('Delegate both tasks');
 
     $conversations = DB::table('agent_conversations')->orderBy('id')->pluck('id');

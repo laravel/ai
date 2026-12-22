@@ -186,7 +186,7 @@ describe('text streaming', function (): void {
             ->and($assistantTurn['content'][1]['toolUse']['name'])->toBe('FixedNumberGenerator');
     });
 
-    test('streaming does not round-trip an empty text block on follow-up tool step', function () {
+    test('streaming does not round-trip an empty text block on follow-up tool step', function (): void {
         $mock = new MockHandler([
             new Result(['stream' => [
                 $this->contentBlockStart(0),
@@ -224,7 +224,7 @@ describe('text streaming', function (): void {
             ->and($assistantTurn['content'][0])->toHaveKey('toolUse');
     });
 
-    test('streaming preserves empty text blocks between reasoning blocks on follow-up tool step', function () {
+    test('streaming preserves empty text blocks between reasoning blocks on follow-up tool step', function (): void {
         $mock = new MockHandler([
             new Result(['stream' => [
                 $this->contentBlockStart(0),
@@ -278,7 +278,7 @@ describe('text streaming', function (): void {
             ->and($assistantTurn['content'][3]['toolUse']['name'])->toBe('FixedNumberGenerator');
     });
 
-    test('streaming does not round-trip an empty reasoning block on follow-up tool step', function (array $delta) {
+    test('streaming does not round-trip an empty reasoning block on follow-up tool step', function (array $delta): void {
         $mock = new MockHandler([
             new Result(['stream' => [
                 $this->contentBlockStart(0),
@@ -320,7 +320,7 @@ describe('text streaming', function (): void {
         'redacted content' => [['reasoningContent' => ['redactedContent' => '']]],
     ]);
 
-    test('streaming omits an empty reasoning signature on follow-up tool step', function () {
+    test('streaming omits an empty reasoning signature on follow-up tool step', function (): void {
         $mock = new MockHandler([
             new Result(['stream' => [
                 $this->contentBlockStart(0),

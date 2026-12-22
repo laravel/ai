@@ -34,7 +34,7 @@ function geminiToolMappingProvider(): Provider
     };
 }
 
-test('throws for a provider tool Gemini cannot map instead of emitting an empty entry', function () {
+test('throws for a provider tool Gemini cannot map instead of emitting an empty entry', function (): void {
     expect(fn () => geminiToolMapper()->map(
         [new ToolSearch(tools: [new NonStrictTool])],
         geminiToolMappingProvider(),

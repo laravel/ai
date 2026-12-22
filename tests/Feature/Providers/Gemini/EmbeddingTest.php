@@ -114,7 +114,7 @@ test('gemini embedding 2 inputs are sent in a single batch request', function ()
     $response = Embeddings::for(['Hello', 'World'])->generate(provider: 'gemini', model: 'gemini-embedding-2');
 
     Http::assertSentCount(1);
-    Http::assertSent(fn (Request $request) => str_contains($request->url(), 'models/gemini-embedding-2:batchEmbedContents')
+    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'models/gemini-embedding-2:batchEmbedContents')
         && data_get($request->data(), 'requests.0.content.parts.0.text') === 'Hello'
         && data_get($request->data(), 'requests.1.content.parts.0.text') === 'World');
 
@@ -153,7 +153,7 @@ test('base64 image embeddings are sent as inline data', function (): void {
         Image::fromBase64(base64_encode('image-bytes'), 'image/png'),
     ])->generate(provider: 'gemini', model: 'gemini-embedding-2');
 
-    Http::assertSent(function (Request $request) {
+    Http::assertSent(function (Request $request): bool {
         $body = json_decode($request->body(), true);
 
         return str_contains($request->url(), 'models/gemini-embedding-2:batchEmbedContents')
@@ -173,7 +173,7 @@ test('text mixed with media inputs is sent in a single batch request', function 
     ])->generate(provider: 'gemini', model: 'gemini-embedding-2');
 
     Http::assertSentCount(1);
-    Http::assertSent(fn (Request $request) => str_contains($request->url(), 'models/gemini-embedding-2:batchEmbedContents')
+    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'models/gemini-embedding-2:batchEmbedContents')
         && data_get($request->data(), 'requests.0.content.parts.0.text') === 'Hello world'
         && data_get($request->data(), 'requests.1.content.parts.0.inlineData.data') === base64_encode('image-bytes'));
 });
@@ -187,7 +187,7 @@ test('base64 audio embeddings are sent as inline data', function (): void {
         Audio::fromBase64(base64_encode('audio-bytes'), 'audio/mpeg'),
     ])->generate(provider: 'gemini', model: 'gemini-embedding-2');
 
-    Http::assertSent(fn (Request $request) => data_get($request->data(), 'requests.0.content.parts.0.inlineData.mimeType') === 'audio/mpeg'
+    Http::assertSent(fn (Request $request): bool => data_get($request->data(), 'requests.0.content.parts.0.inlineData.mimeType') === 'audio/mpeg'
         && data_get($request->data(), 'requests.0.content.parts.0.inlineData.data') === base64_encode('audio-bytes'));
 });
 
@@ -200,7 +200,7 @@ test('base64 document embeddings are sent as inline data', function (): void {
         Document::fromBase64(base64_encode('document-bytes'), 'application/pdf'),
     ])->generate(provider: 'gemini', model: 'gemini-embedding-2');
 
-    Http::assertSent(fn (Request $request) => data_get($request->data(), 'requests.0.content.parts.0.inlineData.mimeType') === 'application/pdf'
+    Http::assertSent(fn (Request $request): bool => data_get($request->data(), 'requests.0.content.parts.0.inlineData.mimeType') === 'application/pdf'
         && data_get($request->data(), 'requests.0.content.parts.0.inlineData.data') === base64_encode('document-bytes'));
 });
 
@@ -220,7 +220,7 @@ test('local file embeddings are sent as inline data', function (): void {
         unlink($path);
     }
 
-    Http::assertSent(fn (Request $request) => data_get($request->data(), 'requests.0.content.parts.0.inlineData.data') === base64_encode('image-bytes'));
+    Http::assertSent(fn (Request $request): bool => data_get($request->data(), 'requests.0.content.parts.0.inlineData.data') === base64_encode('image-bytes'));
 });
 
 test('provider file embeddings are sent as file data', function (): void {
@@ -233,7 +233,7 @@ test('provider file embeddings are sent as file data', function (): void {
     ])->generate(provider: 'gemini', model: 'gemini-embedding-2');
 
     Http::assertSentCount(1);
-    Http::assertSent(fn (Request $request) => str_contains($request->url(), 'models/gemini-embedding-2:batchEmbedContents')
+    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'models/gemini-embedding-2:batchEmbedContents')
         && data_get($request->data(), 'requests.0.content.parts.0.fileData.fileUri') === 'files/file_123');
 });
 
@@ -246,7 +246,7 @@ test('multimodal embeddings accept canonical model names', function (): void {
         Image::fromBase64(base64_encode('image-bytes'), 'image/png'),
     ])->generate(provider: 'gemini', model: 'models/gemini-embedding-2');
 
-    Http::assertSent(fn (Request $request) => $request->method() === 'POST'
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
         && str_contains($request->url(), 'models/gemini-embedding-2:batchEmbedContents')
         && ! str_contains($request->url(), 'models/models/'));
 });
@@ -260,7 +260,7 @@ test('multimodal embeddings still accept preview model', function (): void {
         Image::fromBase64(base64_encode('image-bytes'), 'image/png'),
     ])->generate(provider: 'gemini', model: 'gemini-embedding-2-preview');
 
-    Http::assertSent(fn (Request $request) => $request->method() === 'POST'
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
         && str_contains($request->url(), 'models/gemini-embedding-2-preview:batchEmbedContents'));
 });
 
@@ -273,7 +273,7 @@ test('remote video embeddings preserve file uris', function (): void {
         Video::fromUrl('https://www.youtube.com/watch?v=demo'),
     ])->generate(provider: 'gemini', model: 'gemini-embedding-2');
 
-    Http::assertSent(fn (Request $request) => $request->method() === 'POST'
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
         && data_get($request->data(), 'requests.0.content.parts.0.fileData.fileUri') === 'https://www.youtube.com/watch?v=demo');
 });
 

@@ -51,7 +51,7 @@ test('a throwing tool streams a failed result', function (): void {
 test('an exception from a tool event listener still fails the run', function (): void {
     Exceptions::fake();
 
-    Event::listen(InvokingTool::class, fn () => throw new RuntimeException('Listener failed.'));
+    Event::listen(InvokingTool::class, fn (): never => throw new RuntimeException('Listener failed.'));
 
     ThrowingToolAgent::fake([
         new ToolCall('call_1', 'FixedNumberGenerator', []),
@@ -67,7 +67,7 @@ test('an exception from a tool event listener still fails the run', function ():
 test('a tool failed listener that rethrows fails the run with the tool exception', function (): void {
     Exceptions::fake();
 
-    Event::listen(ToolFailed::class, fn (ToolFailed $event) => throw $event->exception);
+    Event::listen(ToolFailed::class, fn (ToolFailed $event): never => throw $event->exception);
 
     ThrowingToolAgent::fake([
         new ToolCall('call_1', 'FixedNumberGenerator', []),

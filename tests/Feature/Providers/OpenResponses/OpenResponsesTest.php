@@ -4,6 +4,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Ai;
+use Laravel\Ai\AiManager;
 use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Exceptions\AiException;
 use Laravel\Ai\Exceptions\InvalidApiKeyException;
@@ -82,7 +83,7 @@ function openResponsesStream(array $events): string
 
 test('the provider resolves from the open-responses driver', function (): void {
     expect(Lab::OpenResponses->value)->toBe('open-responses')
-        ->and(app('Laravel\Ai\AiManager')->textProvider('open-responses'))->toBeInstanceOf(OpenResponsesProvider::class);
+        ->and(app(AiManager::class)->textProvider('open-responses'))->toBeInstanceOf(OpenResponsesProvider::class);
 });
 
 test('the shipped config registers the provider', function (): void {
@@ -139,7 +140,7 @@ test('a default model is required unless one is passed', function (): void {
 });
 
 test('the cheapest and smartest models fall back to the default', function (): void {
-    $provider = app('Laravel\Ai\AiManager')->textProvider('open-responses');
+    $provider = app(AiManager::class)->textProvider('open-responses');
 
     expect($provider->cheapestTextModel())->toBe('local-model')
         ->and($provider->smartestTextModel())->toBe('local-model');

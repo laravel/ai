@@ -11,6 +11,7 @@ use Laravel\Ai\Gateway\Anthropic\AnthropicGateway;
 use Laravel\Ai\Messages\AssistantMessage;
 use Laravel\Ai\Messages\ToolResultMessage;
 use Laravel\Ai\Messages\UserMessage;
+use Laravel\Ai\Responses\AgentResponse;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Responses\Data\ToolResult;
 use Tests\Fixtures\Agents\AssistantAgent;
@@ -350,7 +351,7 @@ test('document that is neither pdf nor plain text is rejected before sending', f
 
     $document = Files\Document::fromString("PK\x03\x04\x14\x00\x00\x00\x08\x00", 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
 
-    expect(fn () => agent('You are helpful.')->prompt('Read this.', attachments: [$document], provider: 'anthropic'))
+    expect(fn (): AgentResponse => agent('You are helpful.')->prompt('Read this.', attachments: [$document], provider: 'anthropic'))
         ->toThrow(InvalidArgumentException::class, 'must be converted first');
 
     Http::assertNothingSent();
@@ -455,9 +456,7 @@ test('stored document carries its filename as the document title', function (): 
         provider: 'anthropic',
     );
 
-    Http::assertSent(function ($request): bool {
-        return ($request->data()['messages'][0]['content'][0]['title'] ?? null) === 'leads.csv';
-    });
+    Http::assertSent(fn ($request): bool => ($request->data()['messages'][0]['content'][0]['title'] ?? null) === 'leads.csv');
 });
 
 test('document attachment provider options are forwarded to the content block', function (): void {
@@ -524,9 +523,7 @@ test('attachment provider options resolve from a closure scoped to the provider'
         provider: 'anthropic',
     );
 
-    Http::assertSent(function ($request): bool {
-        return ($request->data()['messages'][0]['content'][0]['context'] ?? null) === 'Quarterly notes';
-    });
+    Http::assertSent(fn ($request): bool => ($request->data()['messages'][0]['content'][0]['context'] ?? null) === 'Quarterly notes');
 });
 
 test('attachment provider options do not overwrite the content block structure', function (): void {

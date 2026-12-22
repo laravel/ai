@@ -26,7 +26,7 @@ function toolResult(string $callId): ToolResult
     return new ToolResult(uniqid(), new Data\ToolResult($callId, 'get_weather', [], '12°C'), true, null, time());
 }
 
-test('combine joins the deltas of a single step without separators', function () {
+test('combine joins the deltas of a single step without separators', function (): void {
     $events = [
         stepStart(),
         textDelta('message-1', 'Hello'),
@@ -37,7 +37,7 @@ test('combine joins the deltas of a single step without separators', function ()
     expect(TextDelta::combine($events))->toBe('Hello there!');
 });
 
-test('combine separates the text of different steps with a blank line', function () {
+test('combine separates the text of different steps with a blank line', function (): void {
     $events = [
         stepStart(),
         textDelta('message-1', 'Let me look that up.'),
@@ -51,7 +51,7 @@ test('combine separates the text of different steps with a blank line', function
     expect(TextDelta::combine($events))->toBe("Let me look that up.\n\nIt is 12°C in Copenhagen.");
 });
 
-test('combine keeps a step whole when a provider splits it around a citation', function () {
+test('combine keeps a step whole when a provider splits it around a citation', function (): void {
     // Anthropic opens a new message ID per content block, and web search splits one answer across several of them. A live run returned seven IDs in a single step, breaking mid-sentence; grouping by ID gave each fragment a paragraph of its own, and a lone full stop after...
     $events = [
         stepStart(),
@@ -63,7 +63,7 @@ test('combine keeps a step whole when a provider splits it around a citation', f
     expect(TextDelta::combine($events))->toBe('Laravel 13 is current, which shipped in March.');
 });
 
-test('combine drops a step that produced only whitespace', function () {
+test('combine drops a step that produced only whitespace', function (): void {
     $events = [
         stepStart(),
         textDelta('message-1', 'First.'),
@@ -78,7 +78,7 @@ test('combine drops a step that produced only whitespace', function () {
     expect(TextDelta::combine($events))->toBe("First.\n\nSecond.");
 });
 
-test('combine continues a step that ran no tools without a separator', function () {
+test('combine continues a step that ran no tools without a separator', function (): void {
     $events = [
         stepStart(),
         textDelta('message-1', 'The latest figures show that'),
@@ -89,7 +89,7 @@ test('combine continues a step that ran no tools without a separator', function 
     expect(TextDelta::combine($events))->toBe('The latest figures show that revenue grew.');
 });
 
-test('combine ignores events that are not text deltas', function () {
+test('combine ignores events that are not text deltas', function (): void {
     $events = [
         stepStart(),
         new TextStart(uniqid(), 'message-1', time()),
@@ -100,7 +100,7 @@ test('combine ignores events that are not text deltas', function () {
     expect(TextDelta::combine($events))->toBe('Only text.');
 });
 
-test('combine joins deltas that arrive before any step start', function () {
+test('combine joins deltas that arrive before any step start', function (): void {
     // A stream that never announced a step still has to yield its text rather than drop it...
     $events = [
         textDelta('message-1', 'Hello'),
@@ -110,6 +110,6 @@ test('combine joins deltas that arrive before any step start', function () {
     expect(TextDelta::combine($events))->toBe('Hello there!');
 });
 
-test('combine returns an empty string when there are no text deltas', function () {
+test('combine returns an empty string when there are no text deltas', function (): void {
     expect(TextDelta::combine([]))->toBe('');
 });

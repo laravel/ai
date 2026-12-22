@@ -142,8 +142,8 @@ trait MapsAttachments
                 if (! isset($block['document']['name'])) {
                     continue;
                 }
-
-                $base = $name = $block['document']['name'];
+                $base = $block['document']['name'];
+                $name = $block['document']['name'];
 
                 for ($suffix = 2; isset($used[strtolower($name)]); $suffix++) {
                     $name = rtrim(substr($base, 0, 200 - strlen(" ({$suffix})")))." ({$suffix})";

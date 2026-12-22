@@ -197,7 +197,7 @@ class Vercel
         return match (true) {
             $message instanceof UserMessage => $message->attachments,
             $message instanceof ConversationMessage => (new Collection($message->attachments ?? []))
-                ->map(fn ($attachment) => is_array($attachment) ? File::fromArray($attachment) : null)
+                ->map(fn ($attachment): ?\Laravel\Ai\Files\File => is_array($attachment) ? File::fromArray($attachment) : null)
                 ->filter()
                 ->values(),
             default => new Collection,
@@ -212,7 +212,7 @@ class Vercel
     protected static function toolCallArraysFrom(Message|ConversationMessage $message): iterable
     {
         return match (true) {
-            $message instanceof AssistantMessage => $message->toolCalls->map(fn (ToolCall $toolCall) => $toolCall->toArray()),
+            $message instanceof AssistantMessage => $message->toolCalls->map(fn (ToolCall $toolCall): array => $toolCall->toArray()),
             $message instanceof ConversationMessage => $message->tool_calls ?? [],
             default => [],
         };
@@ -289,11 +289,11 @@ class Vercel
         return match ($message['role'] ?? null) {
             'user' => new UserMessage($text, $parts
                 ->where('type', 'file')
-                ->map(fn (array $part) => static::fileFrom($part))
+                ->map(fn (array $part): ?\Laravel\Ai\Files\File => static::fileFrom($part))
                 ->filter()
                 ->values()),
             'assistant' => new AssistantMessage($text, static::toolParts($parts)
-                ->map(fn (array $part) => new ToolCall(
+                ->map(fn (array $part): ToolCall => new ToolCall(
                     id: $part['toolCallId'],
                     name: static::toolName($part),
                     arguments: is_array($part['input'] ?? null) ? $part['input'] : [],
@@ -312,8 +312,8 @@ class Vercel
     protected static function toolResultsFrom(array $message): Collection
     {
         return static::toolParts($message['parts'] ?? [])
-            ->filter(fn (array $part) => in_array($part['state'] ?? null, ['output-available', 'output-error', 'output-denied'], true))
-            ->map(fn (array $part) => new ToolResult(
+            ->filter(fn (array $part): bool => in_array($part['state'] ?? null, ['output-available', 'output-error', 'output-denied'], true))
+            ->map(fn (array $part): ToolResult => new ToolResult(
                 id: $part['toolCallId'],
                 name: static::toolName($part),
                 arguments: is_array($part['input'] ?? null) ? $part['input'] : [],
@@ -333,9 +333,9 @@ class Vercel
     {
         // Settled parts may still carry stale approval responses, so only pending states count...
         return static::toolParts($message['parts'] ?? [])
-            ->filter(fn (array $part) => in_array($part['state'] ?? null, ['approval-requested', 'approval-responded'], true)
+            ->filter(fn (array $part): bool => in_array($part['state'] ?? null, ['approval-requested', 'approval-responded'], true)
                 && is_bool($part['approval']['approved'] ?? null))
-            ->mapWithKeys(fn (array $part) => [$part['toolCallId'] => $part['approval']['approved']])
+            ->mapWithKeys(fn (array $part): array => [$part['toolCallId'] => $part['approval']['approved']])
             ->all();
     }
 
@@ -347,7 +347,7 @@ class Vercel
      */
     protected static function toolParts(iterable $parts): Collection
     {
-        return (new Collection($parts))->filter(fn ($part) => is_array($part)
+        return (new Collection($parts))->filter(fn ($part): bool => is_array($part)
             && str_starts_with($part['type'] ?? '', 'tool-')
             && isset($part['toolCallId']));
     }

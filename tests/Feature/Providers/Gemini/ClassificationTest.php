@@ -11,6 +11,7 @@ use Laravel\Ai\Classification\Score;
 use Laravel\Ai\Enums\Lab;
 use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Files\Image;
+use Laravel\Ai\Responses\ClassificationResponse;
 use Laravel\Ai\Responses\Data\BooleanAnswer;
 use Laravel\Ai\Responses\Data\ChoiceAnswer;
 use Laravel\Ai\Responses\Data\ScoreAnswer;
@@ -210,7 +211,7 @@ test('image attachments are sent as inline image blocks labelled by name', funct
     $jpeg = file_get_contents(__DIR__.'/../../../Fixtures/Images/blue.jpg');
 
     Classification::of('A product photo uploaded by a customer.', [
-        'front' => Image::fromPath(__DIR__.'/../../../Fixtures/Images/blue.jpg')->withProviderOptions(fn ($provider) => $provider === Lab::Gemini ? ['resolution' => 'high'] : null),
+        'front' => Image::fromPath(__DIR__.'/../../../Fixtures/Images/blue.jpg')->withProviderOptions(fn ($provider): ?array => $provider === Lab::Gemini ? ['resolution' => 'high'] : null),
         'back' => UploadedFile::fake()->createWithContent('back.heic', 'upload-bytes')->mimeType('image/heic'),
     ])
         ->question('damaged', new Boolean('Is the product damaged?'))
@@ -241,7 +242,7 @@ test('uploaded gemini files are sent as image blocks by uri', function (): void 
 test('images in unsupported formats are rejected before any request', function (): void {
     Http::fake();
 
-    expect(fn () => Classification::of('Inspect this.', [UploadedFile::fake()->createWithContent('photo.svg', '<svg/>')->mimeType('image/svg+xml')])
+    expect(fn (): ClassificationResponse => Classification::of('Inspect this.', [UploadedFile::fake()->createWithContent('photo.svg', '<svg/>')->mimeType('image/svg+xml')])
         ->question('damaged', new Boolean('Damaged?'))
         ->classify(provider: 'gemini'))->toThrow(InvalidArgumentException::class, 'Gemini decisions only accept JPEG, PNG, GIF, WebP, HEIC, HEIF, BMP, or TIFF images; [image/svg+xml] given.');
 
@@ -251,13 +252,13 @@ test('images in unsupported formats are rejected before any request', function (
 test('a rejected decisions request throws a request exception', function (): void {
     Http::fake(['*' => Http::response(['error' => ['code' => 400, 'message' => 'Invalid value at questions', 'status' => 'INVALID_ARGUMENT']], 400)]);
 
-    expect(fn () => Classification::of('text')->question('is_urgent', new Boolean('Urgent?'))->classify(provider: 'gemini'))
+    expect(fn (): ClassificationResponse => Classification::of('text')->question('is_urgent', new Boolean('Urgent?'))->classify(provider: 'gemini'))
         ->toThrow(RequestException::class);
 });
 
 test('an overloaded decisions endpoint raises a failover exception', function (): void {
     Http::fake(['*' => Http::response(['error' => ['code' => 503, 'message' => 'The model is overloaded.', 'status' => 'UNAVAILABLE']], 503)]);
 
-    expect(fn () => Classification::of('text')->question('is_urgent', new Boolean('Urgent?'))->classify(provider: 'gemini'))
+    expect(fn (): ClassificationResponse => Classification::of('text')->question('is_urgent', new Boolean('Urgent?'))->classify(provider: 'gemini'))
         ->toThrow(ProviderOverloadedException::class);
 });

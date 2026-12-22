@@ -23,7 +23,7 @@ trait HandlesToolApprovals
     {
         $resolved = collect($messages)
             ->whereInstanceOf(ToolResultMessage::class)
-            ->flatMap(fn (ToolResultMessage $message) => $message->toolResults)
+            ->flatMap(fn (ToolResultMessage $message): Collection => $message->toolResults)
             ->pluck('id')
             ->all();
 
@@ -36,7 +36,7 @@ trait HandlesToolApprovals
 
             return [
                 $message->toolCalls
-                    ->reject(fn (ToolCall $toolCall) => in_array($toolCall->id, $resolved, true))
+                    ->reject(fn (ToolCall $toolCall): bool => in_array($toolCall->id, $resolved, true))
                     ->values(),
                 $resolved,
             ];
@@ -93,7 +93,7 @@ trait HandlesToolApprovals
     {
         $resolved = collect($messages)
             ->whereInstanceOf(ToolResultMessage::class)
-            ->flatMap(fn (ToolResultMessage $message) => $message->toolResults)
+            ->flatMap(fn (ToolResultMessage $message): Collection => $message->toolResults)
             ->pluck('id')
             ->flip()
             ->all();
@@ -112,7 +112,7 @@ trait HandlesToolApprovals
             }
 
             $dangling = $message->toolCalls->reject(
-                fn (ToolCall $toolCall) => isset($resolved[$toolCall->id])
+                fn (ToolCall $toolCall): bool => isset($resolved[$toolCall->id])
             )->values();
 
             $output[] = $message;
@@ -121,7 +121,7 @@ trait HandlesToolApprovals
                 continue;
             }
 
-            $placeholders = $dangling->map(fn (ToolCall $toolCall) => new ToolResult(
+            $placeholders = $dangling->map(fn (ToolCall $toolCall): ToolResult => new ToolResult(
                 $toolCall->id,
                 $toolCall->name,
                 $toolCall->arguments,

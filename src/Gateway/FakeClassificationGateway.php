@@ -141,7 +141,7 @@ class FakeClassificationGateway implements ClassificationGateway
     {
         $probabilities = $this->randomDistribution(array_keys($levels));
 
-        $score = array_sum(array_map(fn (int $level, float $p) => $level * $p, array_keys($probabilities), $probabilities));
+        $score = array_sum(array_map(fn (int $level, float $p): float => $level * $p, array_keys($probabilities), $probabilities));
 
         return new ScoreAnswer(round($score, 3), $probabilities, $levels, round(max($probabilities), 3));
     }
@@ -154,11 +154,11 @@ class FakeClassificationGateway implements ClassificationGateway
      */
     protected function randomDistribution(array $keys): array
     {
-        $weights = array_map(fn () => mt_rand(1, 100), $keys);
+        $weights = array_map(fn (): int => mt_rand(1, 100), $keys);
 
         $total = array_sum($weights);
 
-        return array_combine($keys, array_map(fn (int $weight) => round($weight / $total, 3), $weights));
+        return array_combine($keys, array_map(fn (int $weight): float => round($weight / $total, 3), $weights));
     }
 
     /**

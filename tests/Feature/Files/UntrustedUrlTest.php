@@ -10,7 +10,7 @@ use Laravel\Ai\Files\UntrustedUrl;
 test('a remote file pointing at a blocked address is never fetched', function (string $url): void {
     Http::fake();
 
-    expect(fn () => (new RemoteImage($url))->content())->toThrow(InvalidArgumentException::class);
+    expect(fn (): string => (new RemoteImage($url))->content())->toThrow(InvalidArgumentException::class);
 
     Http::assertNothingSent();
 })->with([
@@ -34,7 +34,7 @@ test('a hostname resolving to a private address is blocked', function (): void {
 
     UntrustedUrl::resolveUsing(fn (): array => ['93.184.216.34', '169.254.169.254']);
 
-    expect(fn () => (new RemoteImage('https://rebinding.example.com/photo.png'))->content())
+    expect(fn (): string => (new RemoteImage('https://rebinding.example.com/photo.png'))->content())
         ->toThrow(InvalidArgumentException::class);
 
     Http::assertNothingSent();
@@ -88,7 +88,7 @@ test('a redirect to a blocked address is not followed', function (): void {
         'example.com/*' => Http::response('', 302, ['Location' => 'http://169.254.169.254/latest/meta-data/']),
     ]);
 
-    expect(fn () => (new RemoteImage('https://example.com/photo.png'))->content())
+    expect(fn (): string => (new RemoteImage('https://example.com/photo.png'))->content())
         ->toThrow(InvalidArgumentException::class);
 
     Http::assertSentCount(1);
@@ -108,7 +108,7 @@ test('a redirect to a public address is followed', function (): void {
 test('too many redirects throws', function (): void {
     Http::fake(['example.com/*' => Http::response('', 302, ['Location' => 'https://example.com/again'])]);
 
-    expect(fn () => (new RemoteImage('https://example.com/photo.png'))->content())
+    expect(fn (): string => (new RemoteImage('https://example.com/photo.png'))->content())
         ->toThrow(InvalidArgumentException::class, 'redirected too many times');
 
     Http::assertSentCount(6);
@@ -125,7 +125,7 @@ test('a body larger than the size limit is rejected', function (): void {
         return Http::response('bytes');
     });
 
-    expect(fn () => (new RemoteImage('https://example.com/photo.png'))->content())
+    expect(fn (): string => (new RemoteImage('https://example.com/photo.png'))->content())
         ->toThrow(InvalidArgumentException::class, 'exceeds the maximum size of 1 kilobytes');
 });
 
@@ -137,8 +137,8 @@ test('a declared length larger than the size limit is rejected before the body i
     Http::fake(function (Request $request, array $options) use (&$read) {
         try {
             $options['on_headers'](new Psr7Response(200, ['Content-Length' => '1025']));
-        } catch (RuntimeException $e) {
-            throw new ConnectionException('An error was encountered during the on_headers event', 0, $e);
+        } catch (RuntimeException $runtimeException) {
+            throw new ConnectionException('An error was encountered during the on_headers event', 0, $runtimeException);
         }
 
         $read = true;
@@ -146,7 +146,7 @@ test('a declared length larger than the size limit is rejected before the body i
         return Http::response('bytes');
     });
 
-    expect(fn () => (new RemoteImage('https://example.com/photo.png'))->content())
+    expect(fn (): string => (new RemoteImage('https://example.com/photo.png'))->content())
         ->toThrow(InvalidArgumentException::class, 'exceeds the maximum size of 1 kilobytes')
         ->and($read)->toBeFalse();
 });
@@ -155,14 +155,14 @@ test('the size limit defaults to 100 megabytes', function (): void {
     Http::fake(function (Request $request, array $options) {
         try {
             $options['on_headers'](new Psr7Response(200, ['Content-Length' => (string) (100 * 1024 * 1024 + 1)]));
-        } catch (RuntimeException $e) {
-            throw new ConnectionException('An error was encountered during the on_headers event', 0, $e);
+        } catch (RuntimeException $runtimeException) {
+            throw new ConnectionException('An error was encountered during the on_headers event', 0, $runtimeException);
         }
 
         return Http::response('bytes');
     });
 
-    expect(fn () => (new RemoteImage('https://example.com/photo.png'))->content())
+    expect(fn (): string => (new RemoteImage('https://example.com/photo.png'))->content())
         ->toThrow(InvalidArgumentException::class, 'exceeds the maximum size of 102400 kilobytes');
 });
 
@@ -183,8 +183,8 @@ test('a body within the size limit is fetched', function (): void {
 });
 
 test('a transport failure unrelated to the size limit is rethrown', function (): void {
-    Http::fake(fn () => throw new ConnectionException('cURL error 7: Failed to connect'));
+    Http::fake(fn (): never => throw new ConnectionException('cURL error 7: Failed to connect'));
 
-    expect(fn () => (new RemoteImage('https://example.com/photo.png'))->content())
+    expect(fn (): string => (new RemoteImage('https://example.com/photo.png'))->content())
         ->toThrow(ConnectionException::class, 'Failed to connect');
 });

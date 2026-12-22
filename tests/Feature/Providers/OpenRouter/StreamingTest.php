@@ -152,8 +152,8 @@ test('streaming error event stops stream', function (): void {
         foreach (agent()->stream('Hi', provider: 'openrouter') as $event) {
             $events[] = $event;
         }
-    } catch (StreamErrorException $exception) {
-        $error = $exception->error;
+    } catch (StreamErrorException $streamErrorException) {
+        $error = $streamErrorException->error;
     }
 
     $errorEvents = array_values(array_filter($events, fn ($e): bool => $e instanceof Error));
@@ -178,8 +178,8 @@ test('streaming error finish reason emits error event', function (): void {
         foreach (agent()->stream('Hi', provider: 'openrouter') as $event) {
             $events[] = $event;
         }
-    } catch (StreamErrorException $exception) {
-        $error = $exception->error;
+    } catch (StreamErrorException $streamErrorException) {
+        $error = $streamErrorException->error;
     }
 
     $errorEvents = array_values(array_filter($events, fn ($e): bool => $e instanceof Error));

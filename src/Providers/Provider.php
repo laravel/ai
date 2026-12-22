@@ -85,10 +85,10 @@ abstract class Provider implements \Stringable, ProviderContract
     {
         try {
             return $call();
-        } catch (Throwable $e) {
-            $this->events->dispatch($failed($e));
+        } catch (Throwable $throwable) {
+            $this->events->dispatch($failed($throwable));
 
-            throw $e;
+            throw $throwable;
         }
     }
 

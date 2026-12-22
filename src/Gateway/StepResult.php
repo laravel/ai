@@ -66,7 +66,9 @@ class StepResult implements IteratorAggregate
     public function getIterator(): Generator
     {
         if (! $this->source instanceof Generator) {
-            $this->resolved || $this->resolve($this->source);
+            if (! $this->resolved) {
+                $this->resolve($this->source);
+            }
 
             return;
         }

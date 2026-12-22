@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Ai\Files\Audio;
 use Laravel\Ai\Files\Document;
+use Laravel\Ai\Responses\AgentResponse;
 
 use function Laravel\Ai\agent;
 
@@ -132,7 +133,7 @@ test('audio format is detected from the content when the remote mime type is not
 test('audio attachments whose content is not audio throw', function (): void {
     Http::fake(['*' => fakeOpenAiCompatibleResponse('Heard it')]);
 
-    expect(fn () => agent()->prompt(
+    expect(fn (): AgentResponse => agent()->prompt(
         'Transcribe this.',
         attachments: [Audio::fromBase64(base64_encode('not audio'))],
         provider: 'openai-compatible',
@@ -144,7 +145,7 @@ test('audio attachments whose content is not audio throw', function (): void {
 test('document attachments throw', function (): void {
     Http::fake(['*' => fakeOpenAiCompatibleResponse('Hello')]);
 
-    expect(fn () => agent()->prompt(
+    expect(fn (): AgentResponse => agent()->prompt(
         'What is in this document?',
         attachments: [Document::fromString('contents', 'text/plain')],
         provider: 'openai-compatible',

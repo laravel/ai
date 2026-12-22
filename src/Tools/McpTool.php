@@ -16,7 +16,8 @@ use Throwable;
 
 class McpTool implements Approvable, Tool
 {
-    use InteractsWithApprovals, NormalizesMcpResult;
+    use InteractsWithApprovals;
+    use NormalizesMcpResult;
 
     /**
      * The MCP client tool primitive class name.
