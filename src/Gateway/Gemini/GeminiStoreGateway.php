@@ -241,6 +241,7 @@ class GeminiStoreGateway implements StoreGateway
             $provider->additionalConfiguration()['headers'] ?? [],
             timeout: null,
             throw: false,
+            options: $provider->additionalConfiguration()['http_options'] ?? [],
         );
     }
 

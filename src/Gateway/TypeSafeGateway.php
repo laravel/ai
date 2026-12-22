@@ -134,6 +134,7 @@ class TypeSafeGateway implements ClassificationGateway
             ],
             $provider->additionalConfiguration()['headers'] ?? [],
             $timeout,
+            options: $provider->additionalConfiguration()['http_options'] ?? [],
         );
     }
 
