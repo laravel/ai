@@ -18,12 +18,10 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        php: ['8.3', '8.4', '8.5', '8.6']
+        php: ['8.3', '8.4', '8.5']
         laravel: [12, 13]
         exclude:
           - php: '8.5'
-            laravel: 12
-          - php: '8.6'
             laravel: 12
 
     steps:
