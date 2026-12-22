@@ -182,7 +182,8 @@ trait HandlesToolApprovals
             $toolCall->name,
             $toolCall->arguments,
             $approval->reason,
-            data: $approval->data,
+            $approval->inputSchema,
+            $approval->data,
         );
     }
 }

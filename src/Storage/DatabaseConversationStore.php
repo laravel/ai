@@ -318,7 +318,7 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
             return [
                 ...$stored,
                 ...$pending->has($toolCall->id) ? $this->approvalFields($pending[$toolCall->id]) : [],
-                ...$result === null ? [] : Arr::only($result->toArray(), ['result', 'denied', 'failed', 'data']),
+                ...$result === null ? [] : Arr::only($result->toArray(), ['arguments', 'result', 'denied', 'failed', 'data']),
             ];
         })->values()->all();
     }
@@ -390,8 +390,9 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
     protected function approvalFields(PendingApproval $approval): array
     {
         return [
+            'arguments' => $approval->arguments,
             'approval_reason' => $approval->reason,
-            ...array_filter(['approval_data' => $approval->data], fn ($value) => $value !== null),
+            ...array_filter(['approval_input_schema' => $approval->inputSchema, 'approval_data' => $approval->data], fn ($value) => $value !== null),
         ];
     }
 
@@ -442,7 +443,8 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
                 $toolCall['name'],
                 $toolCall['arguments'],
                 $toolCall['approval_reason'],
-                data: $toolCall['approval_data'] ?? null,
+                $toolCall['approval_input_schema'] ?? null,
+                $toolCall['approval_data'] ?? null,
             ))->values();
     }
 

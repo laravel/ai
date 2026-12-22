@@ -8,6 +8,7 @@ class PendingApproval implements Arrayable
 {
     /**
      * @param  array<string, mixed>  $arguments
+     * @param  array<string, mixed>|null  $inputSchema
      * @param  array<string, mixed>|null  $data
      */
     public function __construct(
@@ -15,8 +16,17 @@ class PendingApproval implements Arrayable
         public readonly string $tool,
         public readonly array $arguments,
         public readonly ?string $reason = null,
+        public readonly ?array $inputSchema = null,
         public readonly ?array $data = null,
     ) {}
+
+    /**
+     * Determine whether the pause is waiting on values rather than a decision.
+     */
+    public function requiresInput(): bool
+    {
+        return $this->inputSchema !== null;
+    }
 
     /**
      * Determine whether a stored tool call is still awaiting an approval decision.
@@ -49,6 +59,7 @@ class PendingApproval implements Arrayable
             'arguments' => $this->arguments,
             'reason' => $this->reason,
             ...array_filter([
+                'input_schema' => $this->inputSchema,
                 'data' => $this->data,
             ], fn ($value) => $value !== null),
         ];

@@ -85,7 +85,7 @@ class VercelDataProtocol extends StreamProtocol
                         'toolCallId' => $pendingApproval->id,
                         'approvalId' => $pendingApproval->id,
                         'reason' => $pendingApproval->reason,
-                        ...array_filter(['approvalDescriptor' => array_filter(['data' => $pendingApproval->data])]),
+                        ...array_filter(['approvalDescriptor' => array_filter(['inputSchema' => $pendingApproval->inputSchema, 'data' => $pendingApproval->data])]),
                     ]);
                 }
 
