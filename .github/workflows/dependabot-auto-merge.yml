@@ -9,4 +9,4 @@ permissions:
 jobs:
   dependabot:
     if: ${{ github.actor == 'dependabot[bot]' }}
-    uses: laravel/.github/.github/workflows/dependabot-auto-merge.yml@c265c45c41ccb723befb7a2b807dffff4595bd39
+    uses: laravel/.github/.github/workflows/dependabot-auto-merge.yml@6b290a066da246c083264e1995ac729c8dee58ca
