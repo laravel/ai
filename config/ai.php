@@ -111,6 +111,11 @@ return [
             'key' => env('GROQ_API_KEY'),
         ],
 
+        'imagineart' => [
+            'driver' => 'imagineart',
+            'key' => env('IMAGINE_API_KEY'),
+        ],
+
         'jina' => [
             'driver' => 'jina',
             'key' => env('JINA_API_KEY'),

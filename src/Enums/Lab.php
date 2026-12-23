@@ -12,6 +12,7 @@ enum Lab: string
     case ElevenLabs = 'eleven';
     case Gemini = 'gemini';
     case Groq = 'groq';
+    case ImagineArt = 'imagineart';
     case Jina = 'jina';
     case LaravelCloud = 'laravel-cloud';
     case Mistral = 'mistral';

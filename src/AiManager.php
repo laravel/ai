@@ -27,6 +27,7 @@ use Laravel\Ai\Providers\DeepSeekProvider;
 use Laravel\Ai\Providers\ElevenLabsProvider;
 use Laravel\Ai\Providers\GeminiProvider;
 use Laravel\Ai\Providers\GroqProvider;
+use Laravel\Ai\Providers\ImagineArtProvider;
 use Laravel\Ai\Providers\JinaProvider;
 use Laravel\Ai\Providers\LaravelCloudProvider;
 use Laravel\Ai\Providers\MistralProvider;
@@ -379,6 +380,17 @@ class AiManager extends MultipleInstanceManager
     public function createGroqDriver(array $config): GroqProvider
     {
         return new GroqProvider(
+            $config,
+            $this->app->make(Dispatcher::class)
+        );
+    }
+
+    /**
+     * Create an ImagineArt powered instance.
+     */
+    public function createImagineartDriver(array $config): ImagineArtProvider
+    {
+        return new ImagineArtProvider(
             $config,
             $this->app->make(Dispatcher::class)
         );
