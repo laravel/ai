@@ -32,7 +32,7 @@ class Skill
             return null;
         }
 
-        if (! preg_match('/\A---\R(.*?)\R---\R?(.*)\z/s', (string) file_get_contents($file), $matches)) {
+        if (! preg_match('/\A(?:\xEF\xBB\xBF)?---\R(.*?)\R---\R?(.*)\z/s', (string) file_get_contents($file), $matches)) {
             return null;
         }
 
