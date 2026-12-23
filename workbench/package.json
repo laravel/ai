@@ -7,19 +7,19 @@
         "build": "vite build"
     },
     "dependencies": {
-        "@shadcn/react": "^0.2.0",
+        "@shadcn/react": "^0.3.1",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
-        "lucide-react": "^1.23.0",
-        "radix-ui": "^1.6.1",
+        "lucide-react": "^1.94.0",
+        "radix-ui": "^1.9.1",
         "react": "^19.0.0",
         "react-dom": "^19.0.0",
-        "tailwind-merge": "^3.6.0"
+        "tailwind-merge": "^3.7.3"
     },
     "devDependencies": {
-        "@tailwindcss/vite": "^4.3.2",
-        "@vitejs/plugin-react": "^6.0.3",
-        "laravel-vite-plugin": "^3.1.0",
+        "@tailwindcss/vite": "^4.3.5",
+        "@vitejs/plugin-react": "^6.3.1",
+        "laravel-vite-plugin": "^3.2.1",
         "tailwindcss": "^4.3.2",
         "vite": "^8.4.4"
     }
