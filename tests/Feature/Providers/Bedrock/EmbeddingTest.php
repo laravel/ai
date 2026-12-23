@@ -2,8 +2,8 @@
 
 use Laravel\Ai\Exceptions\AiException;
 
-describe('cohere embeddings', function () {
-    test('unwraps the float vectors when embeddings are keyed by embedding type', function () {
+describe('cohere embeddings', function (): void {
+    test('unwraps the float vectors when embeddings are keyed by embedding type', function (): void {
         $client = $this->fakeBedrockInvoke([
             'embeddings' => ['float' => [[0.1, 0.2, 0.3]], 'int8' => [[1, 2, 3]]],
             'response_type' => 'embeddings_by_type',
@@ -21,7 +21,7 @@ describe('cohere embeddings', function () {
         expect($response->first())->toBe([0.1, 0.2, 0.3]);
     });
 
-    test('returns the vectors when embeddings are a bare list', function () {
+    test('returns the vectors when embeddings are a bare list', function (): void {
         $client = $this->fakeBedrockInvoke([
             'embeddings' => [[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]],
         ]);
@@ -37,7 +37,7 @@ describe('cohere embeddings', function () {
         expect($response->embeddings)->toHaveCount(2);
     });
 
-    test('throws when the response carries no float embeddings', function () {
+    test('throws when the response carries no float embeddings', function (): void {
         $client = $this->fakeBedrockInvoke([
             'embeddings' => ['int8' => [[1, 2, 3]]],
         ]);
@@ -50,7 +50,7 @@ describe('cohere embeddings', function () {
         );
     })->throws(AiException::class, 'only float embeddings are supported');
 
-    test('returns an empty response when the body cannot be decoded', function () {
+    test('returns an empty response when the body cannot be decoded', function (): void {
         $client = $this->bedrockClient($this->bedrockInvokeMock(''));
 
         $response = $this->gatewayWithClient($client)->generateEmbeddings(
@@ -63,7 +63,7 @@ describe('cohere embeddings', function () {
         expect($response->embeddings)->toBe([]);
     });
 
-    test('reports the input token count from the response header', function () {
+    test('reports the input token count from the response header', function (): void {
         $client = $this->fakeBedrockInvokeWithHeaders(
             ['embeddings' => [[0.1, 0.2, 0.3]]],
             ['x-amzn-bedrock-input-token-count' => '7'],
@@ -79,7 +79,7 @@ describe('cohere embeddings', function () {
         expect($response->usage->inputTokens)->toBe(7);
     });
 
-    test('sends the Cohere request shape rather than the Titan one', function () {
+    test('sends the Cohere request shape rather than the Titan one', function (): void {
         $mock = $this->bedrockInvokeMock(['embeddings' => ['float' => [[0.1, 0.2, 0.3]]]]);
 
         $this->gatewayWithClient($this->bedrockClient($mock))->generateEmbeddings(
@@ -95,7 +95,7 @@ describe('cohere embeddings', function () {
         ]);
     });
 
-    test('routes region prefixed Cohere models to the Cohere request shape', function () {
+    test('routes region prefixed Cohere models to the Cohere request shape', function (): void {
         $mock = $this->bedrockInvokeMock(['embeddings' => ['float' => [[0.1, 0.2, 0.3]]]]);
 
         $response = $this->gatewayWithClient($this->bedrockClient($mock))->generateEmbeddings(
@@ -110,8 +110,8 @@ describe('cohere embeddings', function () {
     });
 });
 
-describe('titan embeddings', function () {
-    test('requests the given dimensions', function () {
+describe('titan embeddings', function (): void {
+    test('requests the given dimensions', function (): void {
         $mock = $this->bedrockInvokeMock(['embedding' => [0.1, 0.2, 0.3], 'inputTextTokenCount' => 5]);
 
         $this->gatewayWithClient($this->bedrockClient($mock))->generateEmbeddings(

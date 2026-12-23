@@ -104,12 +104,12 @@ class GeminiClassificationGateway implements ClassificationGateway
                 'criteria' => $question->criteria === null ? null : array_filter([
                     'true_description' => isset($question->criteria['true']) ? $this->toText($question->criteria['true']) : null,
                     'false_description' => isset($question->criteria['false']) ? $this->toText($question->criteria['false']) : null,
-                ], fn ($value) => $value !== null),
-            ], fn ($value) => $value !== null),
+                ], fn ($value): bool => $value !== null),
+            ], fn ($value): bool => $value !== null),
             $question instanceof Choice => [
                 'type' => 'choice',
                 'instructions' => $this->toText($question->instructions),
-                'criteria' => array_map(fn ($description) => is_null($description) ? null : $this->toText($description), $question->options),
+                'criteria' => array_map(fn ($description): ?string => is_null($description) ? null : $this->toText($description), $question->options),
             ],
             $question instanceof Score => [
                 'type' => 'score',

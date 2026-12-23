@@ -49,12 +49,12 @@ abstract class StreamProtocol
                 foreach ($this->parts($response) as $part) {
                     yield $this->encode($part);
                 }
-            } catch (Throwable $e) {
-                $this->exception = $e;
+            } catch (Throwable $throwable) {
+                $this->exception = $throwable;
 
                 // A stream error exception carries a provider error the stream already surfaced, so only report anything else...
-                if (! $e instanceof StreamErrorException) {
-                    report($e);
+                if (! $throwable instanceof StreamErrorException) {
+                    report($throwable);
                 }
 
                 // The response is already streaming, so surface a masked terminal error part instead of re-throwing, unless an error part was already sent...

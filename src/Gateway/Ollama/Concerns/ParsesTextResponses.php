@@ -56,8 +56,8 @@ trait ParsesTextResponses
             usage: $this->extractUsage($data),
             meta: new Meta($provider->name(), $model),
             structured: $structured ? $this->decodeStructuredOutput($text) : null,
-            reasoning: $thinking,
             replayBlocks: $this->thinkingReplayBlocks($thinking),
+            reasoning: $thinking,
         );
     }
 

@@ -18,35 +18,29 @@ beforeEach(function (): void {
 test('cache instructions attribute converts the system message to a cached block', function (): void {
     (new #[CacheInstructions] class(withTools: false) extends PromptCacheAgent {})->prompt('Hi', provider: 'openrouter');
 
-    Http::assertSent(function (Request $request): bool {
-        return $request->data()['messages'][0] === [
-            'role' => 'system',
-            'content' => [[
-                'type' => 'text',
-                'text' => 'You are a helpful assistant that generates numbers.',
-                'cache_control' => ['type' => 'ephemeral'],
-            ]],
-        ];
-    });
+    Http::assertSent(fn (Request $request): bool => $request->data()['messages'][0] === [
+        'role' => 'system',
+        'content' => [[
+            'type' => 'text',
+            'text' => 'You are a helpful assistant that generates numbers.',
+            'cache_control' => ['type' => 'ephemeral'],
+        ]],
+    ]);
 });
 
 test('a requested ttl is added to the cache control', function (): void {
     (new #[CacheInstructions('1h')] class(withTools: false) extends PromptCacheAgent {})->prompt('Hi', provider: 'openrouter');
 
-    Http::assertSent(function (Request $request): bool {
-        return $request->data()['messages'][0]['content'][0]['cache_control'] === ['type' => 'ephemeral', 'ttl' => '1h'];
-    });
+    Http::assertSent(fn (Request $request): bool => $request->data()['messages'][0]['content'][0]['cache_control'] === ['type' => 'ephemeral', 'ttl' => '1h']);
 });
 
 test('an agent without the attribute keeps the plain system message', function (): void {
     (new PromptCacheAgent(withTools: false))->prompt('Hi', provider: 'openrouter');
 
-    Http::assertSent(function (Request $request): bool {
-        return $request->data()['messages'][0] === [
-            'role' => 'system',
-            'content' => 'You are a helpful assistant that generates numbers.',
-        ];
-    });
+    Http::assertSent(fn (Request $request): bool => $request->data()['messages'][0] === [
+        'role' => 'system',
+        'content' => 'You are a helpful assistant that generates numbers.',
+    ]);
 });
 
 test('the breakpoint survives provider options that override the messages', function (): void {

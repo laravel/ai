@@ -62,7 +62,7 @@ test('streaming emits provider tool events for executed built-in tools', functio
         ),
     ]);
 
-    $events = array_values(array_filter($this->collectStreamEvents(), fn ($event) => $event instanceof ProviderToolEvent));
+    $events = array_values(array_filter($this->collectStreamEvents(), fn ($event): bool => $event instanceof ProviderToolEvent));
 
     expect($events)->toHaveCount(2)
         ->and($events[0]->type)->toBe('python')
@@ -193,8 +193,8 @@ test('streaming error event stops stream', function (): void {
 
     try {
         $this->collectStreamEvents();
-    } catch (StreamErrorException $exception) {
-        $error = $exception->error;
+    } catch (StreamErrorException $streamErrorException) {
+        $error = $streamErrorException->error;
     }
 
     expect($error)->toBeInstanceOf(Error::class)

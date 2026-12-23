@@ -175,7 +175,7 @@ class AnthropicSchemaSanitizer
         unset($schema['type'], $schema['description']);
 
         $branches = array_map(
-            fn (string $type) => $type === 'null' ? ['type' => 'null'] : ['type' => $type, ...$schema],
+            fn (string $type): array => $type === 'null' ? ['type' => 'null'] : ['type' => $type, ...$schema],
             $types,
         );
 
@@ -251,7 +251,7 @@ class AnthropicSchemaSanitizer
     protected static function isSupportedEnum(mixed $enum): bool
     {
         return is_array($enum) && collect($enum)->every(
-            fn ($member) => is_scalar($member) || is_null($member)
+            fn ($member): bool => is_scalar($member) || is_null($member)
         );
     }
 }

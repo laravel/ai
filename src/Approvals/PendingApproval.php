@@ -61,7 +61,7 @@ class PendingApproval implements Arrayable
             ...array_filter([
                 'input_schema' => $this->inputSchema,
                 'data' => $this->data,
-            ], fn ($value) => $value !== null),
+            ], fn ($value): bool => $value !== null),
         ];
     }
 }

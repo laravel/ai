@@ -26,7 +26,7 @@ class Citation extends StreamEvent
     {
         return Collection::wrap($events)
             ->whereInstanceOf(Citation::class)
-            ->map(fn (Citation $event) => $event->citation)
+            ->map(fn (Citation $event): CitationData => $event->citation)
             ->values();
     }
 

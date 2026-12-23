@@ -126,7 +126,7 @@ test('mcp client tools that are not read-only can require approval', function ()
     $tools = collect([
         new FakeMcpTool($client, 'search', null, 'Search records.', ['type' => 'object'], annotations: ['readOnlyHint' => true]),
         new FakeMcpTool($client, 'delete', null, 'Delete a record.', ['type' => 'object']),
-    ])->mapInto(McpTool::class)->map(fn (McpTool $tool) => ($tool->annotations()['readOnlyHint'] ?? false) ? $tool : $tool->requireApproval());
+    ])->mapInto(McpTool::class)->map(fn (McpTool $tool): McpTool => ($tool->annotations()['readOnlyHint'] ?? false) ? $tool : $tool->requireApproval());
 
     $client->results['search'] = new FakeMcpToolResult([
         ['type' => 'text', 'text' => 'Found results.'],
@@ -134,7 +134,8 @@ test('mcp client tools that are not read-only can require approval', function ()
 
     $agent = new class($tools->all()) implements Agent, Conversational, HasTools
     {
-        use Promptable, RemembersConversations;
+        use Promptable;
+        use RemembersConversations;
 
         public function __construct(public array $mcpTools) {}
 

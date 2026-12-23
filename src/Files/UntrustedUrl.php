@@ -144,7 +144,7 @@ class UntrustedUrl
      */
     protected static function resolve(string $host): array
     {
-        if (static::$resolver !== null) {
+        if (static::$resolver instanceof Closure) {
             return (static::$resolver)($host);
         }
 

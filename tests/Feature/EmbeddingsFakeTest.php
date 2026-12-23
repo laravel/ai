@@ -276,7 +276,7 @@ describe('queued embeddings', function (): void {
             Image::fromBase64(base64_encode('image-bytes'), 'image/png'),
         ])->generate();
 
-        Embeddings::assertGenerated(fn (EmbeddingsPrompt $prompt) => ! $prompt->contains('Hello'));
+        Embeddings::assertGenerated(fn (EmbeddingsPrompt $prompt): bool => ! $prompt->contains('Hello'));
     });
 
     test('queued contains ignores non-text inputs', function (): void {
@@ -286,7 +286,7 @@ describe('queued embeddings', function (): void {
             Video::fromBase64(base64_encode('video-bytes'), 'video/mp4'),
         ])->queue();
 
-        Embeddings::assertQueued(fn (QueuedEmbeddingsPrompt $prompt) => ! $prompt->contains('Hello'));
+        Embeddings::assertQueued(fn (QueuedEmbeddingsPrompt $prompt): bool => ! $prompt->contains('Hello'));
     });
 
     test('queued embeddings can be faked and then callback is executed', function (): void {
@@ -356,7 +356,7 @@ describe('queued embeddings', function (): void {
         Embeddings::assertQueued(fn (QueuedEmbeddingsPrompt $prompt): bool => $prompt->timeout === 90 && $prompt->count() === 1);
     });
 
-    test('cached embeddings with media inputs use content hashes', function () {
+    test('cached embeddings with media inputs use content hashes', function (): void {
         config([
             'cache.default' => 'array',
             'ai.caching.embeddings.store' => 'array',
@@ -369,16 +369,16 @@ describe('queued embeddings', function (): void {
         try {
             $calls = 0;
 
-            Embeddings::fake(function (EmbeddingsPrompt $prompt) use (&$calls) {
+            Embeddings::fake(function (EmbeddingsPrompt $prompt) use (&$calls): array {
                 $calls++;
 
                 return array_map(
-                    fn () => array_fill(0, $prompt->dimensions, 0.1),
+                    fn (): array => array_fill(0, $prompt->dimensions, 0.1),
                     $prompt->inputs
                 );
             });
 
-            $request = fn () => Embeddings::for([
+            $request = fn (): EmbeddingsResponse => Embeddings::for([
                 Document::fromPath($path),
             ])->cache(60)->generate();
 
@@ -395,7 +395,7 @@ describe('queued embeddings', function (): void {
         }
     });
 
-    test('cached remote embeddings do not fetch remote metadata', function () {
+    test('cached remote embeddings do not fetch remote metadata', function (): void {
         config([
             'cache.default' => 'array',
             'ai.caching.embeddings.store' => 'array',
@@ -405,13 +405,13 @@ describe('queued embeddings', function (): void {
 
         $calls = 0;
 
-        Embeddings::fake(function () use (&$calls) {
+        Embeddings::fake(function () use (&$calls): array {
             $calls++;
 
             return [array_fill(0, 100, 0.1)];
         });
 
-        $request = fn () => Embeddings::for([
+        $request = fn (): EmbeddingsResponse => Embeddings::for([
             Document::fromUrl('https://example.com/manual.pdf'),
         ])->cache(60)->generate();
 
@@ -422,7 +422,7 @@ describe('queued embeddings', function (): void {
         Http::assertNothingSent();
     });
 
-    test('cached embeddings reject unsupported input types with an invalid argument exception', function () {
+    test('cached embeddings reject unsupported input types with an invalid argument exception', function (): void {
         config([
             'cache.default' => 'array',
             'ai.caching.embeddings.store' => 'array',

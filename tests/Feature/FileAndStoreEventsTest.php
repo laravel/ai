@@ -33,8 +33,8 @@ test('file and store failures dispatch an event mirroring the starting event and
 
     try {
         $invoke(app(AiManager::class)->instance('openai'));
-    } catch (Throwable $e) {
-        $caught = $e;
+    } catch (Throwable $throwable) {
+        $caught = $throwable;
     }
 
     Event::assertDispatchedTimes($startingEvent, 1);

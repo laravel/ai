@@ -87,7 +87,7 @@ trait DecodesStructuredOutput
             }
 
             $contents = $isKey
-                ? preg_replace_callback('/\\\\.|"/s', fn (array $token) => $token[0] === '"' ? '\\"' : $token[0], $string[1])
+                ? preg_replace_callback('/\\\\.|"/s', fn (array $token): string => $token[0] === '"' ? '\\"' : $token[0], $string[1])
                 : $string[1];
 
             $result .= $structure.'"'.$contents.'"';

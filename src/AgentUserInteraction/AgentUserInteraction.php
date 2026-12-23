@@ -68,7 +68,7 @@ class AgentUserInteraction
 
             // Tool results are buffered so parallel calls settle within a single tool result message...
             if ($role === 'tool') {
-                if (($toolResult = static::toolResultFrom($message, $calls)) !== null) {
+                if (($toolResult = static::toolResultFrom($message, $calls)) instanceof ToolResult) {
                     $toolResults[] = $toolResult;
                 }
 
@@ -335,13 +335,13 @@ class AgentUserInteraction
         $attachments = match (true) {
             $message instanceof UserMessage => $message->attachments,
             $message instanceof ConversationMessage => (new Collection($message->attachments ?? []))
-                ->map(fn ($attachment) => is_array($attachment) ? File::fromArray($attachment) : null)
+                ->map(fn ($attachment): ?\Laravel\Ai\Files\File => is_array($attachment) ? File::fromArray($attachment) : null)
                 ->filter(),
             default => new Collection,
         };
 
         return $attachments
-            ->map(fn (File $file) => static::contentPartFrom($file))
+            ->map(fn (File $file): ?array => static::contentPartFrom($file))
             ->filter()
             ->values()
             ->all();
@@ -358,7 +358,7 @@ class AgentUserInteraction
             ? $file->declaredMimeType()
             : $file->mimeType(), report: false);
 
-        $source = rescue(fn () => match (true) {
+        $source = rescue(fn (): ?array => match (true) {
             isset($file->url) => ['type' => 'url', 'value' => $file->url],
             isset($file->base64) => ['type' => 'data', 'value' => $file->base64],
             $file instanceof StorableFile => ['type' => 'data', 'value' => base64_encode($file->content())],
@@ -389,12 +389,12 @@ class AgentUserInteraction
     protected static function hydratedToolCalls(Message|ConversationMessage $message): array
     {
         $calls = match (true) {
-            $message instanceof AssistantMessage => $message->toolCalls->map(fn (ToolCall $call) => $call->toArray())->all(),
+            $message instanceof AssistantMessage => $message->toolCalls->map(fn (ToolCall $call): array => $call->toArray())->all(),
             $message instanceof ConversationMessage => $message->tool_calls ?? [],
             default => [],
         };
 
-        return array_values(array_map(fn (array $call) => [
+        return array_values(array_map(fn (array $call): array => [
             'id' => $call['id'],
             'type' => 'function',
             'function' => [
@@ -462,8 +462,8 @@ class AgentUserInteraction
     protected static function toolCallsFrom(array $message): Collection
     {
         return (new Collection($message['toolCalls'] ?? []))
-            ->filter(fn ($call) => is_array($call) && is_string($call['id'] ?? null) && is_string($call['function']['name'] ?? null))
-            ->map(fn (array $call) => new ToolCall(
+            ->filter(fn ($call): bool => is_array($call) && is_string($call['id'] ?? null) && is_string($call['function']['name'] ?? null))
+            ->map(fn (array $call): ToolCall => new ToolCall(
                 id: $call['id'],
                 name: $call['function']['name'],
                 arguments: static::arguments($call['function']['arguments'] ?? null),
@@ -496,7 +496,7 @@ class AgentUserInteraction
         }
 
         return (new Collection(is_array($content) ? $content : []))
-            ->filter(fn ($part) => is_array($part) && ($part['type'] ?? null) === 'text' && is_string($part['text'] ?? null))
+            ->filter(fn ($part): bool => is_array($part) && ($part['type'] ?? null) === 'text' && is_string($part['text'] ?? null))
             ->pluck('text')
             ->implode(PHP_EOL.PHP_EOL);
     }
@@ -509,8 +509,8 @@ class AgentUserInteraction
     protected static function attachmentsFrom(mixed $content): Collection
     {
         return (new Collection(is_array($content) ? $content : []))
-            ->filter(fn ($part) => is_array($part) && in_array($part['type'] ?? null, ['image', 'audio', 'video', 'document'], true))
-            ->map(fn (array $part) => static::fileFrom($part))
+            ->filter(fn ($part): bool => is_array($part) && in_array($part['type'] ?? null, ['image', 'audio', 'video', 'document'], true))
+            ->map(fn (array $part): ?\Laravel\Ai\Files\File => static::fileFrom($part))
             ->filter()
             ->values();
     }
@@ -527,7 +527,7 @@ class AgentUserInteraction
         $mime = is_array($source) ? $source['mimeType'] ?? null : null;
 
         // Malformed client parts are skipped rather than failing the request...
-        if (! is_string($value) || blank($value) || ! (is_string($mime) || $mime === null)) {
+        if (! is_string($value) || blank($value) || ! is_string($mime) && $mime !== null) {
             return null;
         }
 

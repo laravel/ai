@@ -327,8 +327,8 @@ test('streaming error event stops stream', function (array $event): void {
 
     try {
         $this->collectStreamEvents();
-    } catch (StreamErrorException $exception) {
-        $error = $exception->error;
+    } catch (StreamErrorException $streamErrorException) {
+        $error = $streamErrorException->error;
     }
 
     expect($error)->toBeInstanceOf(Error::class)
@@ -362,8 +362,8 @@ test('streaming failed response keeps its usage', function (): void {
 
     try {
         $this->collectStreamEvents();
-    } catch (StreamErrorException $exception) {
-        $error = $exception->error;
+    } catch (StreamErrorException $streamErrorException) {
+        $error = $streamErrorException->error;
     }
 
     expect($error->usage)->toEqual(new TextUsage(42, 7, 0, null, 0));
@@ -390,8 +390,8 @@ test('streaming failed response without usage reports none', function (): void {
 
     try {
         $this->collectStreamEvents();
-    } catch (StreamErrorException $exception) {
-        $error = $exception->error;
+    } catch (StreamErrorException $streamErrorException) {
+        $error = $streamErrorException->error;
     }
 
     expect($error->message)->toBe('Server overloaded')

@@ -6,35 +6,36 @@ use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\HasTools;
 use Laravel\Ai\Promptable;
 use Laravel\Ai\Providers\Tools\ToolSearch;
+use Laravel\Ai\Responses\AgentResponse;
 use Tests\Fixtures\Agents\OpenAiToolSearchAgent;
 
-beforeEach(function () {
+beforeEach(function (): void {
     config(['ai.providers.openai' => [
         ...config('ai.providers.openai'),
         'key' => 'test-key',
     ]]);
 });
 
-test('an agent with a ToolSearch tool emits a tool_search entry and defers its nested tools', function () {
+test('an agent with a ToolSearch tool emits a tool_search entry and defers its nested tools', function (): void {
     Http::fake([
         '*' => fakeOpenAiResponse('ok'),
     ]);
 
     (new OpenAiToolSearchAgent)->prompt('Hi');
 
-    Http::assertSent(function (Request $request) {
+    Http::assertSent(function (Request $request): bool {
         $tools = collect(data_get(json_decode($request->body(), true), 'tools'));
 
         $deferred = $tools->firstWhere('name', 'DeferredTool');
         $plain = $tools->firstWhere('name', 'NonStrictTool');
 
-        return $tools->contains(fn ($t) => ($t['type'] ?? null) === 'tool_search')
+        return $tools->contains(fn ($t): bool => ($t['type'] ?? null) === 'tool_search')
             && ($deferred['defer_loading'] ?? false) === true
             && ! isset($plain['defer_loading']);
     });
 });
 
-test('rejects a ToolSearch tool when response storage is disabled', function () {
+test('rejects a ToolSearch tool when response storage is disabled', function (): void {
     config(['ai.providers.openai' => [
         ...config('ai.providers.openai'),
         'key' => 'test-key',
@@ -43,13 +44,13 @@ test('rejects a ToolSearch tool when response storage is disabled', function () 
 
     Http::fake(['*' => fakeOpenAiResponse('ok')]);
 
-    expect(fn () => (new OpenAiToolSearchAgent)->prompt('Find the secret', provider: 'openai'))
+    expect(fn (): AgentResponse => (new OpenAiToolSearchAgent)->prompt('Find the secret', provider: 'openai'))
         ->toThrow(LogicException::class, 'store=false');
 
     Http::assertNothingSent();
 });
 
-test('an agent whose only tool is an empty ToolSearch omits the tool fields', function () {
+test('an agent whose only tool is an empty ToolSearch omits the tool fields', function (): void {
     Http::fake([
         '*' => fakeOpenAiResponse('ok'),
     ]);
@@ -71,7 +72,7 @@ test('an agent whose only tool is an empty ToolSearch omits the tool fields', fu
 
     $agent->prompt('Hi', provider: 'openai', model: 'gpt-5.4');
 
-    Http::assertSent(function (Request $request) {
+    Http::assertSent(function (Request $request): bool {
         $body = json_decode($request->body(), true);
 
         return ! array_key_exists('tools', $body)

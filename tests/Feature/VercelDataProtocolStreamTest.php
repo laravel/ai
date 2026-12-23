@@ -47,8 +47,8 @@ function vercelProtocolParts(array|Closure $events, ?string $messageId = null, ?
     ob_end_clean();
 
     return collect(explode("\n\n", trim($output)))
-        ->map(fn (string $frame) => str_replace('data: ', '', $frame))
-        ->map(fn (string $payload) => $payload === '[DONE]' ? ['type' => 'done'] : json_decode($payload, true))
+        ->map(fn (string $frame): string => str_replace('data: ', '', $frame))
+        ->map(fn (string $payload): mixed => $payload === '[DONE]' ? ['type' => 'done'] : json_decode($payload, true))
         ->all();
 }
 
@@ -71,7 +71,7 @@ function vercelFinishPart(string $reason = 'stop', ?TextUsage $usage = null): ar
     ];
 }
 
-test('a text stream emits start, delta, and end parts for the message', function () {
+test('a text stream emits start, delta, and end parts for the message', function (): void {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new TextStart('event-1', 'msg-1', time()),
@@ -92,7 +92,7 @@ test('a text stream emits start, delta, and end parts for the message', function
     ]);
 });
 
-test('a reasoning stream emits start, delta, and end parts for the reasoning block', function () {
+test('a reasoning stream emits start, delta, and end parts for the reasoning block', function (): void {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ReasoningStart('event-1', 'reasoning-1', time()),
@@ -113,7 +113,7 @@ test('a reasoning stream emits start, delta, and end parts for the reasoning blo
     ]);
 });
 
-test('a cited text stream emits a source url part for the cited page', function () {
+test('a cited text stream emits a source url part for the cited page', function (): void {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new TextStart('event-1', 'msg-1', time()),
@@ -136,7 +136,7 @@ test('a cited text stream emits a source url part for the cited page', function 
     ]);
 });
 
-test('a url citation without a title omits only the title from the source url part', function () {
+test('a url citation without a title omits only the title from the source url part', function (): void {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new Citation('event-1', 'msg-1', new Data\UrlCitation('https://laravel.com/docs'), time()),
@@ -150,7 +150,7 @@ test('a url citation without a title omits only the title from the source url pa
     ]);
 });
 
-test('an unknown citation type is skipped instead of ending the stream', function () {
+test('an unknown citation type is skipped instead of ending the stream', function (): void {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new Citation('event-1', 'msg-1', new class extends Data\Citation {}, time()),
@@ -166,7 +166,7 @@ test('an unknown citation type is skipped instead of ending the stream', functio
     ]);
 });
 
-test('a failed stream emits an error part instead of a finish part', function () {
+test('a failed stream emits an error part instead of a finish part', function (): void {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new TextStart('event-1', 'msg-1', time()),
@@ -182,7 +182,7 @@ test('a failed stream emits an error part instead of a finish part', function ()
     ]);
 });
 
-test('a paused stream emits an approval request part for each pending approval', function () {
+test('a paused stream emits an approval request part for each pending approval', function (): void {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolCall('event-1', new Data\ToolCall('call-1', 'DeleteFile', ['path' => 'a.txt']), time()),
@@ -203,7 +203,7 @@ test('a paused stream emits an approval request part for each pending approval',
     ]);
 });
 
-test('a pause emits its payload as the approval descriptor', function () {
+test('a pause emits its payload as the approval descriptor', function (): void {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolCall('event-1', new Data\ToolCall('call-1', 'PickPlan', []), time()),
@@ -222,7 +222,7 @@ test('a pause emits its payload as the approval descriptor', function () {
     ]);
 });
 
-test('a pause waiting on values emits its schema within the approval descriptor', function () {
+test('a pause waiting on values emits its schema within the approval descriptor', function (): void {
     $schema = ['type' => 'object', 'properties' => ['answer' => ['type' => 'string']], 'required' => ['answer']];
 
     $parts = vercelProtocolParts([
@@ -243,7 +243,7 @@ test('a pause waiting on values emits its schema within the approval descriptor'
     ]);
 });
 
-test('a tool result carrying data streams the text as the tool output and the data in its own part', function () {
+test('a tool result carrying data streams the text as the tool output and the data in its own part', function (): void {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolCall('event-1', new Data\ToolCall('call-1', 'Receipt', []), time()),
@@ -255,7 +255,7 @@ test('a tool result carrying data streams the text as the tool output and the da
         ->and($parts[4])->toBe(['type' => 'data-tool-output', 'id' => 'call-1', 'data' => ['total' => '$41.00']]);
 });
 
-test('a resumed stream emits the approved tool output for the prior turn tool call', function () {
+test('a resumed stream emits the approved tool output for the prior turn tool call', function (): void {
     $parts = vercelProtocolParts([
         new ToolResult('event-1', new Data\ToolResult('call-1', 'DeleteFile', ['path' => 'a.txt'], 'deleted'), true, null, time()),
         new StreamStart('msg-2', 'anthropic', 'claude-sonnet-4-6', time()),
@@ -276,7 +276,7 @@ test('a resumed stream emits the approved tool output for the prior turn tool ca
     ]);
 });
 
-test('a resumed stream may continue an existing client-side message', function () {
+test('a resumed stream may continue an existing client-side message', function (): void {
     $parts = vercelProtocolParts([
         new ToolResult('event-1', new Data\ToolResult('call-1', 'DeleteFile', ['path' => 'a.txt'], 'deleted'), true, null, time()),
         new StreamStart('msg-2', 'anthropic', 'claude-sonnet-4-6', time()),
@@ -287,7 +287,7 @@ test('a resumed stream may continue an existing client-side message', function (
         ->and(collect($parts)->where('type', 'start'))->toHaveCount(1);
 });
 
-test('a resumed chat streams the approved tool output into its assistant message', function () {
+test('a resumed chat streams the approved tool output into its assistant message', function (): void {
     $chat = Vercel::chat([
         ['id' => 'm1', 'role' => 'user', 'parts' => [['type' => 'text', 'text' => 'Delete a.txt']]],
         ['id' => 'm2', 'role' => 'assistant', 'parts' => [
@@ -304,7 +304,7 @@ test('a resumed chat streams the approved tool output into its assistant message
         ->and($parts[2])->toBe(['type' => 'tool-output-available', 'toolCallId' => 'call-1', 'output' => 'deleted']);
 });
 
-test('a rejected approval streams as a denied tool output', function () {
+test('a rejected approval streams as a denied tool output', function (): void {
     $parts = vercelProtocolParts([
         new ToolResult('event-1', new Data\ToolResult('call-1', 'DeleteFile', ['path' => 'a.txt'], 'The user rejected this tool call.'), false, 'The user rejected this tool call.', time(), denied: true),
         new StreamEnd('event-2', 'stop', new TextUsage, time()),
@@ -320,7 +320,7 @@ test('a rejected approval streams as a denied tool output', function () {
     ]);
 });
 
-test('a tool result without a prior call or existing message is skipped', function () {
+test('a tool result without a prior call or existing message is skipped', function (): void {
     $parts = vercelProtocolParts([
         new ToolResult('event-1', new Data\ToolResult('call-1', 'DeleteFile', ['path' => 'a.txt'], 'deleted'), true, null, time()),
         new StreamEnd('event-2', 'stop', new TextUsage, time()),
@@ -331,7 +331,7 @@ test('a tool result without a prior call or existing message is skipped', functi
     ]);
 });
 
-test('an unexecuted tool call streams as a tool output error', function () {
+test('an unexecuted tool call streams as a tool output error', function (): void {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolCall('event-1', new Data\ToolCall('call-1', 'DeleteFile', ['path' => 'a.txt']), time()),
@@ -346,7 +346,7 @@ test('an unexecuted tool call streams as a tool output error', function () {
     ]);
 });
 
-test('a failed tool call without an error message streams a default error text', function () {
+test('a failed tool call without an error message streams a default error text', function (): void {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolCall('event-1', new Data\ToolCall('call-1', 'GetWeather', ['city' => 'Lisbon']), time()),
@@ -361,7 +361,7 @@ test('a failed tool call without an error message streams a default error text',
     ]);
 });
 
-test('the finish part carries the stream usage and finish reason as message metadata', function () {
+test('the finish part carries the stream usage and finish reason as message metadata', function (): void {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new TextDelta('event-1', 'msg-1', 'Hello.', time()),
@@ -371,7 +371,7 @@ test('the finish part carries the stream usage and finish reason as message meta
     expect($parts[count($parts) - 2])->toBe(vercelFinishPart('length', new TextUsage(inputTokens: 10, outputTokens: 20)));
 });
 
-test('finish reasons outside the Vercel enum emit as other', function () {
+test('finish reasons outside the Vercel enum emit as other', function (): void {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new StreamEnd('event-1', 'continue', new TextUsage, time()),
@@ -380,7 +380,7 @@ test('finish reasons outside the Vercel enum emit as other', function () {
     expect($parts[count($parts) - 2])->toBe(vercelFinishPart('other'));
 });
 
-test('an unknown finish reason emits as other', function () {
+test('an unknown finish reason emits as other', function (): void {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new StreamEnd('event-1', 'unknown', new TextUsage, time()),
@@ -389,7 +389,7 @@ test('an unknown finish reason emits as other', function () {
     expect($parts[count($parts) - 2])->toBe(vercelFinishPart('other'));
 });
 
-test('a provider tool event emits as a custom provider part', function () {
+test('a provider tool event emits as a custom provider part', function (): void {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'openai', 'gpt-5', time()),
         new ProviderToolEvent('event-1', 'search-1', 'web_search_call', ['query' => 'Laravel'], 'in_progress', time(), 'openai'),
@@ -409,7 +409,7 @@ test('a provider tool event emits as a custom provider part', function () {
     ]);
 });
 
-test('a multi-step stream emits one finish part with combined usage and the final reason', function () {
+test('a multi-step stream emits one finish part with combined usage and the final reason', function (): void {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolCall('event-1', new Data\ToolCall('call-1', 'GetWeather', ['city' => 'Lisbon']), time()),
@@ -430,7 +430,7 @@ test('a multi-step stream emits one finish part with combined usage and the fina
     ]);
 });
 
-test('an exception mid-stream is reported and emitted as a masked terminal error part', function () {
+test('an exception mid-stream is reported and emitted as a masked terminal error part', function (): void {
     Exceptions::fake();
 
     $parts = vercelProtocolParts(function () {
@@ -451,7 +451,7 @@ test('an exception mid-stream is reported and emitted as a masked terminal error
     Exceptions::assertReported(RuntimeException::class);
 });
 
-test('a provider stream error followed by the loop exception emits a single error part', function () {
+test('a provider stream error followed by the loop exception emits a single error part', function (): void {
     Exceptions::fake();
 
     $parts = vercelProtocolParts(function () {
@@ -476,7 +476,7 @@ test('a provider stream error followed by the loop exception emits a single erro
     Exceptions::assertNothingReported();
 });
 
-test('an unexpected exception after an error part is still reported', function () {
+test('an unexpected exception after an error part is still reported', function (): void {
     Exceptions::fake();
 
     $parts = vercelProtocolParts(function () {
@@ -491,7 +491,7 @@ test('an unexpected exception after an error part is still reported', function (
     Exceptions::assertReported(RuntimeException::class);
 });
 
-test('a stream end after an error does not emit finish parts', function () {
+test('a stream end after an error does not emit finish parts', function (): void {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new Error('event-1', 'overloaded_error', 'Overloaded', false, time()),
@@ -506,7 +506,7 @@ test('a stream end after an error does not emit finish parts', function () {
     ]);
 });
 
-test('a tool executed within the stream emits its input and output parts', function () {
+test('a tool executed within the stream emits its input and output parts', function (): void {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolCall('event-1', new Data\ToolCall('call-1', 'GetWeather', ['city' => 'Lisbon']), time()),
@@ -525,7 +525,7 @@ test('a tool executed within the stream emits its input and output parts', funct
     ]);
 });
 
-test('a tool input streamed by the provider emits start and delta parts before the input is available', function () {
+test('a tool input streamed by the provider emits start and delta parts before the input is available', function (): void {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolInputStart('event-1', 'call-1', 'GetWeather', time()),
@@ -550,7 +550,7 @@ test('a tool input streamed by the provider emits start and delta parts before t
     ]);
 });
 
-test('a tool input that never completed emits an input error part', function () {
+test('a tool input that never completed emits an input error part', function (): void {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolInputStart('event-1', 'call-1', 'GetWeather', time()),
@@ -571,7 +571,7 @@ test('a tool input that never completed emits an input error part', function () 
     ]);
 });
 
-test('a tool input error for a call that never started still emits an input error part', function () {
+test('a tool input error for a call that never started still emits an input error part', function (): void {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolInputError('event-1', 'call-1', 'GetWeather', '', 'This tool call was not executed because its input did not complete.', time()),
@@ -582,7 +582,7 @@ test('a tool input error for a call that never started still emits an input erro
     expect($parts[2])->toBe(['type' => 'tool-input-error', 'toolCallId' => 'call-1', 'toolName' => 'GetWeather', 'input' => '', 'errorText' => 'This tool call was not executed because its input did not complete.']);
 });
 
-test('a tool still producing its output emits preliminary parts without changing the run lifecycle', function () {
+test('a tool still producing its output emits preliminary parts without changing the run lifecycle', function (): void {
     $parts = vercelProtocolParts([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new TextDelta('event-1', 'msg-1', 'Working on it.', time()),

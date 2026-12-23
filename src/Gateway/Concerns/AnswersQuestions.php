@@ -110,7 +110,7 @@ trait AnswersQuestions
                 'type' => 'noul',
                 'instructions' => $question->instructions,
                 'criteria' => $question->criteria,
-            ], fn ($value) => $value !== null),
+            ], fn ($value): bool => $value !== null),
             $question instanceof Choice => [
                 'type' => 'choice',
                 'instructions' => $question->instructions,

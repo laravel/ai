@@ -76,7 +76,9 @@ use Throwable;
 
 class TextGenerationLoop
 {
-    use HandlesToolApprovals, InvokesTools, JoinsReasoning;
+    use HandlesToolApprovals;
+    use InvokesTools;
+    use JoinsReasoning;
 
     /**
      * The characters a tool must add before its unfinished output is reported again.
@@ -131,7 +133,7 @@ class TextGenerationLoop
             $allMessages = $resumption->messages;
             $newMessages = $resumption->newMessages;
 
-            if ($recordApprovalResults !== null) {
+            if ($recordApprovalResults instanceof Closure) {
                 $recordApprovalResults($resumption->results);
             }
 
@@ -227,9 +229,9 @@ class TextGenerationLoop
             $previous = $prepared;
         }
 
-        return $lastResult === null
-            ? $this->emptyResponse($provider, $model, $newMessages)
-            : $this->buildFinalResponse($steps, $newMessages, $lastResult);
+        return $lastResult instanceof StepResponse
+            ? $this->buildFinalResponse($steps, $newMessages, $lastResult)
+            : $this->emptyResponse($provider, $model, $newMessages);
     }
 
     /**
@@ -270,7 +272,7 @@ class TextGenerationLoop
 
             $allMessages = $resumption->messages;
 
-            if ($recordApprovalResults !== null) {
+            if ($recordApprovalResults instanceof Closure) {
                 $recordApprovalResults($resumption->results);
             }
 
@@ -322,20 +324,18 @@ class TextGenerationLoop
 
             try {
                 $stepResult = $this->runStep($pending, $middleware, function (PendingStep $step) use ($invocationId, $provider, $previous, $context, $allMessages, $continuationToken, &$attempt): StepResult {
-                    return $attempt = $this->attempt($step, $previous, $allMessages, $continuationToken, $context, function (StepContext $stepContext) use ($invocationId, $provider, $step) {
-                        return $this->gateway->generateStreamStep(
-                            $invocationId,
-                            $provider,
-                            $step->model,
-                            $step->instructions,
-                            $step->messages,
-                            $step->tools,
-                            $step->schema,
-                            $step->options,
-                            $step->timeout,
-                            $stepContext,
-                        );
-                    });
+                    return $attempt = $this->attempt($step, $previous, $allMessages, $continuationToken, $context, fn (StepContext $stepContext): Generator => $this->gateway->generateStreamStep(
+                        $invocationId,
+                        $provider,
+                        $step->model,
+                        $step->instructions,
+                        $step->messages,
+                        $step->tools,
+                        $step->schema,
+                        $step->options,
+                        $step->timeout,
+                        $stepContext,
+                    ));
                 });
 
                 if ($stepResult->stopped()) {
@@ -517,10 +517,10 @@ class TextGenerationLoop
 
         try {
             $source = $call($stepContext);
-        } catch (Throwable $exception) {
-            $context?->stepFailed($stepContext, $exception, $this->elapsedMilliseconds($startedAt), $step->model);
+        } catch (Throwable $throwable) {
+            $context?->stepFailed($stepContext, $throwable, $this->elapsedMilliseconds($startedAt), $step->model);
 
-            throw $exception;
+            throw $throwable;
         }
 
         return new StepResult($source, $step, $stepContext, $startedAt);
@@ -531,7 +531,7 @@ class TextGenerationLoop
      */
     protected function stepCompleted(?RunContext $context, ?StepResult $attempt, StepResponse $response): void
     {
-        if ($attempt !== null) {
+        if ($attempt instanceof StepResult) {
             $context?->stepCompleted($attempt->context, $response, $this->elapsedMilliseconds($attempt->startedAt), $attempt->step->model);
         }
     }
@@ -541,7 +541,7 @@ class TextGenerationLoop
      */
     protected function stepFailed(?RunContext $context, ?StepResult $attempt, Throwable $exception): void
     {
-        if ($attempt !== null) {
+        if ($attempt instanceof StepResult) {
             $context?->stepFailed($attempt->context, $exception, $this->elapsedMilliseconds($attempt->startedAt), $attempt->step->model);
         }
     }
@@ -809,10 +809,10 @@ class TextGenerationLoop
             }
 
             $result = (string) $events->getReturn();
-        } catch (Throwable $exception) {
-            $context?->toolFailed($tool, $arguments, $exception, $toolInvocationId, $this->elapsedMilliseconds($startedAt));
+        } catch (Throwable $throwable) {
+            $context?->toolFailed($tool, $arguments, $throwable, $toolInvocationId, $this->elapsedMilliseconds($startedAt));
 
-            throw new ToolExecutionException($exception);
+            throw new ToolExecutionException($throwable);
         }
 
         $context?->toolInvoked($tool, $arguments, $result, $toolInvocationId, $this->elapsedMilliseconds($startedAt));
@@ -858,8 +858,8 @@ class TextGenerationLoop
     {
         try {
             $response = $this->invokeTool($tool, $toolCall->arguments, $toolCall->id, $context);
-        } catch (ToolExecutionException $exception) {
-            return $this->failedToolResult($toolCall, $exception);
+        } catch (ToolExecutionException $toolExecutionException) {
+            return $this->failedToolResult($toolCall, $toolExecutionException);
         }
 
         return $this->toolResult($toolCall, (string) $response, data: $response->data);
@@ -1156,21 +1156,21 @@ class TextGenerationLoop
         $pendingIds = $pendingToolCalls->pluck('id');
 
         $decisionIds = collect(array_keys($approval))->reject(
-            fn ($id) => $id === '*',
+            fn ($id): bool => $id === '*',
         );
 
         $resolvedTools = $this->toolsForPendingCalls($pendingToolCalls, $tools);
 
         $pendingToolCalls = $pendingToolCalls->map(
-            fn (ToolCall $toolCall) => $this->withModelArguments($toolCall, $resolvedTools[$toolCall->id]),
+            fn (ToolCall $toolCall): ToolCall => $this->withModelArguments($toolCall, $resolvedTools[$toolCall->id]),
         );
 
-        $approvals = $pendingToolCalls->mapWithKeys(fn (ToolCall $toolCall) => [
+        $approvals = $pendingToolCalls->mapWithKeys(fn (ToolCall $toolCall): array => [
             $toolCall->id => $this->approvalForTool($resolvedTools[$toolCall->id], $toolCall),
         ]);
 
         $gated = $pendingToolCalls->filter(
-            fn (ToolCall $toolCall) => $approvals[$toolCall->id] instanceof Approval
+            fn (ToolCall $toolCall): bool => $approvals[$toolCall->id] instanceof Approval
         );
 
         $unknown = $decisionIds->diff($pendingIds);
@@ -1192,7 +1192,7 @@ class TextGenerationLoop
         }
 
         $submittedWithoutInput = $gated->filter(
-            fn (ToolCall $toolCall) => ($approval[$toolCall->id] ?? null)?->isSubmitted() && $approvals[$toolCall->id]->inputSchema === null
+            fn (ToolCall $toolCall): bool => ($approval[$toolCall->id] ?? null)?->isSubmitted() && $approvals[$toolCall->id]->inputSchema === null
         );
 
         if ($submittedWithoutInput->isNotEmpty()) {
@@ -1217,7 +1217,7 @@ class TextGenerationLoop
     {
         $arguments = $gated
             ->reject(fn (ToolCall $toolCall) => ($approval[$toolCall->id] ?? $approval['*'])->isRejected())
-            ->mapWithKeys(fn (ToolCall $toolCall) => [$toolCall->id => $this->argumentsForDecision(
+            ->mapWithKeys(fn (ToolCall $toolCall): array => [$toolCall->id => $this->argumentsForDecision(
                 $approval[$toolCall->id] ?? $approval['*'], $toolCall, $tools[$toolCall->id], $approvals[$toolCall->id],
             )]);
 
@@ -1233,7 +1233,7 @@ class TextGenerationLoop
                 : $approvals[$toolCall->id]->inputSchema;
 
             return collect($this->inputValidator($inputSchema, $arguments[$toolCall->id])->errors()->messages())
-                ->mapWithKeys(fn (array $messages, string $key) => ["{$toolCall->id}.{$key}" => $messages]);
+                ->mapWithKeys(fn (array $messages, string $key): array => ["{$toolCall->id}.{$key}" => $messages]);
         });
 
         // A retry must answer every pause again, so the error carries all of them rather than only the invalid ones...

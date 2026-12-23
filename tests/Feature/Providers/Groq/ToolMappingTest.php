@@ -95,9 +95,7 @@ test('web search tool is sent as browser_search type', function (): void {
 
     agent(tools: [new WebSearch])->prompt('Search the web', provider: 'groq');
 
-    Http::assertSent(function (Request $request): bool {
-        return data_get(json_decode($request->body(), true), 'tools') === [['type' => 'browser_search']];
-    });
+    Http::assertSent(fn (Request $request): bool => data_get(json_decode($request->body(), true), 'tools') === [['type' => 'browser_search']]);
 });
 
 test('code execution tool is sent as code_interpreter type', function (): void {
@@ -105,9 +103,7 @@ test('code execution tool is sent as code_interpreter type', function (): void {
 
     agent(tools: [new CodeExecution])->prompt('Run some code', provider: 'groq');
 
-    Http::assertSent(function (Request $request): bool {
-        return data_get(json_decode($request->body(), true), 'tools') === [['type' => 'code_interpreter']];
-    });
+    Http::assertSent(fn (Request $request): bool => data_get(json_decode($request->body(), true), 'tools') === [['type' => 'code_interpreter']]);
 });
 
 test('tool with Strict attribute omits strict', function (): void {

@@ -41,7 +41,7 @@ class ToolSearch extends ProviderTool
     public static function budget(array $tools): int
     {
         return array_sum(array_map(
-            fn ($tool) => $tool instanceof self ? count($tool->tools) : 1,
+            fn ($tool): int => $tool instanceof self ? count($tool->tools) : 1,
             $tools,
         ));
     }

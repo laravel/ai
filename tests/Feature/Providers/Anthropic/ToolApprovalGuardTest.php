@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Exceptions\ApprovalNotResumableException;
+use Laravel\Ai\Responses\AgentResponse;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Streaming\Events\ToolApprovalRequest;
 use Laravel\Ai\Vercel\Vercel;
@@ -12,7 +13,7 @@ use Tests\Fixtures\Agents\StatelessMixedToolsAgent;
 use Tests\Fixtures\Tools\ApprovableNumberGenerator;
 use Tests\Fixtures\Tools\SideEffectRecorder;
 
-test('a gated tool on a non-conversational agent throws when it pauses', function () {
+test('a gated tool on a non-conversational agent throws when it pauses', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::response([
             'id' => 'msg_tool_1',
@@ -33,7 +34,7 @@ test('a gated tool on a non-conversational agent throws when it pauses', functio
     (new StatelessApprovableAgent)->prompt('Generate a number', provider: 'anthropic');
 })->throws(ApprovalNotResumableException::class);
 
-test('a gated tool on a non-conversational agent throws before streaming a pause to the client', function () {
+test('a gated tool on a non-conversational agent throws before streaming a pause to the client', function (): void {
     StatelessApprovableAgent::fake([
         new ToolCall('toolu_1', 'ApprovableNumberGenerator', [], 'result-1'),
     ]);
@@ -47,15 +48,15 @@ test('a gated tool on a non-conversational agent throws before streaming a pause
         foreach ($stream as $event) {
             $events[] = $event;
         }
-    } catch (ApprovalNotResumableException $e) {
-        $thrown = $e;
+    } catch (ApprovalNotResumableException $approvalNotResumableException) {
+        $thrown = $approvalNotResumableException;
     }
 
     expect($thrown)->toBeInstanceOf(ApprovalNotResumableException::class)
-        ->and(array_filter($events, fn ($event) => $event instanceof ToolApprovalRequest))->toBeEmpty();
+        ->and(array_filter($events, fn ($event): bool => $event instanceof ToolApprovalRequest))->toBeEmpty();
 });
 
-test('a gated tool pauses instead of throwing when the client replays history, even on the first turn', function () {
+test('a gated tool pauses instead of throwing when the client replays history, even on the first turn', function (): void {
     Http::fake([
         'api.anthropic.com/*' => Http::response([
             'id' => 'msg_tool_1',
@@ -81,7 +82,7 @@ test('a gated tool pauses instead of throwing when the client replays history, e
         ->and($paused->pendingApprovals[0]->id)->toBe('toolu_1');
 });
 
-test('a stateless pause resumes from client-replayed history when approved', function () {
+test('a stateless pause resumes from client-replayed history when approved', function (): void {
     ApprovableNumberGenerator::$invocations = 0;
 
     Http::fake([
@@ -111,7 +112,7 @@ test('a stateless pause resumes from client-replayed history when approved', fun
         ->and($response->text)->toBe('The number is 72019.');
 });
 
-test('a gated tool on a conversational agent pauses ownerless instead of throwing', function () {
+test('a gated tool on a conversational agent pauses ownerless instead of throwing', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     Http::fake([
@@ -138,7 +139,7 @@ test('a gated tool on a conversational agent pauses ownerless instead of throwin
         ->and($paused->conversationUser)->toBeNull();
 });
 
-test('a non-resumable pause runs its step, then throws', function () {
+test('a non-resumable pause runs its step, then throws', function (): void {
     SideEffectRecorder::$invocations = 0;
 
     Http::fake([
@@ -167,7 +168,7 @@ test('a non-resumable pause runs its step, then throws', function () {
     ]);
 
     // The pause is rejected because the agent cannot resume; its ungated companion runs first, as any step's would.
-    expect(fn () => (new StatelessMixedToolsAgent)->prompt('Record and generate', provider: 'anthropic'))
+    expect(fn (): AgentResponse => (new StatelessMixedToolsAgent)->prompt('Record and generate', provider: 'anthropic'))
         ->toThrow(ApprovalNotResumableException::class)
         ->and(SideEffectRecorder::$invocations)->toBe(1);
 });

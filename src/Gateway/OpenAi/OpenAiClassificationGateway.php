@@ -140,7 +140,7 @@ class OpenAiClassificationGateway implements ClassificationGateway
                 'choices' => array_map(fn (string $value, $description): array => array_filter([
                     'value' => $value,
                     'description' => is_null($description) ? null : $this->toText($description),
-                ], fn ($value) => $value !== null), array_keys($question->options), $question->options),
+                ], fn ($value): bool => $value !== null), array_keys($question->options), $question->options),
             ],
             $question instanceof Score => [
                 'type' => 'score',
@@ -166,7 +166,7 @@ class OpenAiClassificationGateway implements ClassificationGateway
         return array_filter([
             'label' => $level['label'],
             'description' => isset($level['description']) ? $this->toText($level['description']) : null,
-        ], fn ($value) => $value !== null);
+        ], fn ($value): bool => $value !== null);
     }
 
     /**

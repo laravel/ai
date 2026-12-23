@@ -10,6 +10,10 @@ use Laravel\Ai\Classification\Boolean;
 use Laravel\Ai\Classification\Choice;
 use Laravel\Ai\Classification\Score;
 use Laravel\Ai\Files\Image;
+use Laravel\Ai\Files\LocalImage;
+use Laravel\Ai\Files\ProviderImage;
+use Laravel\Ai\Files\RemoteImage;
+use Laravel\Ai\Responses\ClassificationResponse;
 
 beforeEach(function (): void {
     config(['ai.providers.openai' => [
@@ -196,17 +200,17 @@ test('attachments that are not supported images are rejected before any request'
         'example.com/*' => Http::response('<html></html>', 200, ['Content-Type' => 'text/html']),
     ]);
 
-    expect(fn () => Classification::of('Inspect this.', [$attachment()])
+    expect(fn (): ClassificationResponse => Classification::of('Inspect this.', [$attachment()])
         ->question('visible_damage', new Boolean('Damaged?'))
         ->classify(provider: 'openai'))->toThrow(InvalidArgumentException::class, $message);
 
     Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'api.openai.com'));
 })->with([
-    'provider image' => [fn () => Image::fromId('file_123'), 'OpenAI decisions only accept images with inline content; [Laravel\\Ai\\Files\\ProviderImage] given.'],
+    'provider image' => [fn (): ProviderImage => Image::fromId('file_123'), 'OpenAI decisions only accept images with inline content; [Laravel\\Ai\\Files\\ProviderImage] given.'],
     'pdf upload' => [fn () => UploadedFile::fake()->createWithContent('invoice.pdf', 'pdf-bytes')->mimeType('application/pdf'), '[application/pdf] given.'],
     'heic upload' => [fn () => UploadedFile::fake()->createWithContent('photo.heic', 'heic-bytes')->mimeType('image/heic'), '[image/heic] given.'],
-    'heic file' => [fn () => Image::fromPath(__DIR__.'/../../../Fixtures/Images/red.png', 'image/heic'), '[image/heic] given.'],
-    'html served as a remote image' => [fn () => Image::fromUrl('https://example.com/product.png'), '[text/html] given.'],
+    'heic file' => [fn (): LocalImage => Image::fromPath(__DIR__.'/../../../Fixtures/Images/red.png', 'image/heic'), '[image/heic] given.'],
+    'html served as a remote image' => [fn (): RemoteImage => Image::fromUrl('https://example.com/product.png'), '[text/html] given.'],
 ]);
 
 test('decisions answers are matched to questions by name', function (): void {
@@ -251,7 +255,7 @@ test('attachments fail loudly instead of failing over to a provider that cannot 
 
     Http::fake(['api.openai.com/*' => Http::response([], 503)]);
 
-    expect(fn () => Classification::of('Inspect this.', [Image::fromBase64(base64_encode('photo'), 'image/png')])
+    expect(fn (): ClassificationResponse => Classification::of('Inspect this.', [Image::fromBase64(base64_encode('photo'), 'image/png')])
         ->question('damaged', new Boolean('Damaged?'))
         ->classify(provider: ['openai', 'text-only']))->toThrow(LogicException::class, 'Provider [text-only] does not support classification attachments.');
 

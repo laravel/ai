@@ -6,6 +6,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Exceptions\RateLimitedException;
+use Laravel\Ai\Responses\TranscriptionResponse;
 use Laravel\Ai\Transcription;
 
 beforeEach(function (): void {
@@ -165,7 +166,7 @@ test('transcription retains singular language for explicitly selected legacy mod
 test('default transcription rejects diarization before sending audio', function (): void {
     Http::fake();
 
-    expect(fn () => Transcription::fromBase64(base64_encode('fake-audio'), 'audio/mp3')
+    expect(fn (): TranscriptionResponse => Transcription::fromBase64(base64_encode('fake-audio'), 'audio/mp3')
         ->diarize()->generate(provider: 'openai'))
         ->toThrow(LogicException::class, 'OpenAI model [gpt-transcribe] does not support diarization.');
 

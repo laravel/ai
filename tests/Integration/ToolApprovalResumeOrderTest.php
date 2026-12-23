@@ -26,7 +26,7 @@ test('a second resume replays a mixed batch so the thinking signed after the fir
     Config::set('ai.conversations.generate_title', false);
     Config::set('ai.providers.anthropic.anthropic_beta', 'thinking-binding-controls-2026-08-01');
 
-    $agent = fn () => new class implements Agent, Conversational, HasProviderOptions, HasTools
+    $agent = fn (): object => new class implements Agent, Conversational, HasProviderOptions, HasTools
     {
         use Promptable;
         use RemembersConversations;

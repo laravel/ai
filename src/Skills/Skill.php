@@ -38,10 +38,10 @@ class Skill
 
         try {
             $frontmatter = (array) Yaml::parse($matches[1]);
-        } catch (ParseException $e) {
-            $e->setParsedFile($file);
+        } catch (ParseException $parseException) {
+            $parseException->setParsedFile($file);
 
-            throw $e;
+            throw $parseException;
         }
 
         $description = $frontmatter['description'] ?? null;

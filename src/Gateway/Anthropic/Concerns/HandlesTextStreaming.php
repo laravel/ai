@@ -38,9 +38,9 @@ trait HandlesTextStreaming
     {
         return collect($messages)
             ->reverse()
-            ->takeWhile(fn (Message $message) => $message instanceof AssistantMessage)
+            ->takeWhile(fn (Message $message): bool => $message instanceof AssistantMessage)
             ->reverse()
-            ->flatMap(fn (AssistantMessage $message) => $message->replayBlocks)
+            ->flatMap(fn (AssistantMessage $message): array => $message->replayBlocks)
             ->all();
     }
 

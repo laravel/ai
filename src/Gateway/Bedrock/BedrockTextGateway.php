@@ -538,7 +538,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
         if (! $hasReasoningBlocks) {
             $replayBlocks = array_values(array_filter(
                 $replayBlocks,
-                fn (array $block) => ! isset($block['text']) || $block['text'] !== '',
+                fn (array $block): bool => ! isset($block['text']) || $block['text'] !== '',
             ));
         }
 

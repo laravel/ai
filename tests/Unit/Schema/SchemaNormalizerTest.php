@@ -945,6 +945,6 @@ test('it rejects a schema whose shared $ref expansion exceeds the node budget', 
         ];
     }
 
-    expect(fn () => SchemaNormalizer::normalize(['$ref' => '#/$defs/a0', '$defs' => $defs]))
+    expect(fn (): array => SchemaNormalizer::normalize(['$ref' => '#/$defs/a0', '$defs' => $defs]))
         ->toThrow(InvalidArgumentException::class, 'Schema expands to more than 10000 nodes.');
 });

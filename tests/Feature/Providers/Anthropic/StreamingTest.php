@@ -88,7 +88,7 @@ describe('text streaming', function (): void {
             ->and(array_search($textEnds[0], $events, true))->toBeGreaterThan(array_search($textDeltas[1], $events, true));
     });
 
-    test('streaming keeps a thinking block out of the message the step\'s text belongs to', function (): void {
+    test("streaming keeps a thinking block out of the message the step's text belongs to", function (): void {
         Http::fake([
             'api.anthropic.com/*' => Http::response(
                 body: $this->ssePayload([
@@ -663,8 +663,8 @@ describe('error handling', function (): void {
 
         try {
             $this->collectStreamEvents();
-        } catch (StreamErrorException $exception) {
-            $error = $exception->error;
+        } catch (StreamErrorException $streamErrorException) {
+            $error = $streamErrorException->error;
         }
 
         expect($error)->toBeInstanceOf(Error::class)->type->toBe('overloaded_error')->message->toBe('Server overloaded');
@@ -690,8 +690,8 @@ describe('error handling', function (): void {
 
         try {
             $this->collectStreamEvents();
-        } catch (StreamErrorException $exception) {
-            $error = $exception->error;
+        } catch (StreamErrorException $streamErrorException) {
+            $error = $streamErrorException->error;
         }
 
         $failed = Event::dispatched(StepFailed::class)->first()[0];
@@ -726,8 +726,8 @@ describe('error handling', function (): void {
 
         try {
             $this->collectStreamEvents();
-        } catch (StreamErrorException $exception) {
-            $error = $exception->error;
+        } catch (StreamErrorException $streamErrorException) {
+            $error = $streamErrorException->error;
         }
 
         expect($error->usage)->toEqual(new TextUsage(10, 12));
@@ -838,7 +838,7 @@ describe('usage tracking', function (): void {
 
         $events = $this->collectStreamEvents();
 
-        $streamEnd = array_values(array_filter($events, fn ($e) => $e instanceof StreamEnd))[0];
+        $streamEnd = array_values(array_filter($events, fn ($e): bool => $e instanceof StreamEnd))[0];
 
         expect($streamEnd->usage)
             ->inputTokens->toBe(10782)

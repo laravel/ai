@@ -115,10 +115,10 @@ trait GeneratesText
 
                     return $agentResponse;
                 });
-        } catch (Throwable $exception) {
-            $this->recordAgentFailure($invocationId, $prompt, $exception);
+        } catch (Throwable $throwable) {
+            $this->recordAgentFailure($invocationId, $prompt, $throwable);
 
-            throw $exception;
+            throw $throwable;
         }
 
         $this->events->dispatch(

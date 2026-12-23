@@ -8,6 +8,8 @@ use Laravel\Ai\Enums\MessageStatus;
 use Laravel\Ai\Exceptions\ApprovalMismatchException;
 use Laravel\Ai\Exceptions\RateLimitedException;
 use Laravel\Ai\Messages\ToolResultMessage;
+use Laravel\Ai\Responses\AgentResponse;
+use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Ai\Responses\StructuredAgentResponse;
 use Laravel\Ai\Storage\DatabaseConversationStore;
 use Tests\Fixtures\Agents\RememberingApprovableAgent;
@@ -16,7 +18,7 @@ use Tests\Fixtures\Agents\RememberingStructuredApprovableAgent;
 use Tests\Fixtures\Agents\RememberingToolUsingAgent;
 use Tests\Fixtures\Tools\ApprovableNumberGenerator;
 
-test('a remembered agent pauses for approval, persists the tool_use, and resumes from history when approved', function () {
+test('a remembered agent pauses for approval, persists the tool_use, and resumes from history when approved', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     Http::fake([
@@ -75,7 +77,7 @@ test('a remembered agent pauses for approval, persists the tool_use, and resumes
         ->and($resumed->toolResults[0]->result)->toBe('72019');
 });
 
-test('an ownerless remembered agent pauses for approval and resumes without a participant', function () {
+test('an ownerless remembered agent pauses for approval and resumes without a participant', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     Http::fake([
@@ -135,7 +137,7 @@ test('an ownerless remembered agent pauses for approval and resumes without a pa
         ->and($resumed->toolResults[0]->result)->toBe('72019');
 });
 
-test('a resume settles the paused turn and runs the tool once whoever resumes it', function (?object $resumer) {
+test('a resume settles the paused turn and runs the tool once whoever resumes it', function (?object $resumer): void {
     Config::set('ai.conversations.generate_title', false);
 
     ApprovableNumberGenerator::$invocations = 0;
@@ -178,11 +180,11 @@ test('a resume settles the paused turn and runs the tool once whoever resumes it
         ->and(ApprovableNumberGenerator::$invocations)->toBe(1)
         ->and((new DatabaseConversationStore)->pendingApprovalsFor($paused->conversationId))->toBe([]);
 })->with([
-    'another participant' => [fn () => (object) ['id' => 2]],
+    'another participant' => [fn (): stdClass => (object) ['id' => 2]],
     'no participant' => [null],
 ]);
 
-test('a resumed approval replays the paused turn replay blocks', function () {
+test('a resumed approval replays the paused turn replay blocks', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     Http::fake([
@@ -239,7 +241,7 @@ test('a resumed approval replays the paused turn replay blocks', function () {
         ->and(collect($assistantTurn['content'])->firstWhere('type', 'tool_use')['id'])->toBe('toolu_1');
 });
 
-test('a resume after a multi-step pause replays each step with its own signed thinking and answers its tool_use', function () {
+test('a resume after a multi-step pause replays each step with its own signed thinking and answers its tool_use', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     $message = fn (array $content, string $stopReason) => Http::response([
@@ -278,7 +280,7 @@ test('a resume after a multi-step pause replays each step with its own signed th
 
     $resumeMessages = collect(Http::recorded())->last()[0]->data()['messages'];
 
-    $turns = collect($resumeMessages)->map(fn (array $message) => [
+    $turns = collect($resumeMessages)->map(fn (array $message): array => [
         $message['role'],
         collect($message['content'])->map(fn (array $block) => $block['tool_use_id'] ?? $block['id'] ?? $block['type'])->all(),
     ])->all();
@@ -298,7 +300,7 @@ test('a resume after a multi-step pause replays each step with its own signed th
         ->and($signatures)->toBe(['signature-1', 'signature-2']);
 });
 
-test('a second resume replays a mixed batch in the order the first resume sent it', function () {
+test('a second resume replays a mixed batch in the order the first resume sent it', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     $message = fn (array $content, string $stopReason) => Http::response([
@@ -348,11 +350,11 @@ test('a second resume replays a mixed batch in the order the first resume sent i
         ->and($resultOrder(2))->toBe(['toolu_gated', 'toolu_fixed', 'toolu_gated_again']);
 });
 
-test('a streamed multi-step pause stores every step so the resume replays each one with its own blocks', function () {
+test('a streamed multi-step pause stores every step so the resume replays each one with its own blocks', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     $sse = fn (array $events) => Http::response(
-        implode("\n\n", array_map(fn (array $event) => 'data: '.json_encode($event), $events))."\n\n",
+        implode("\n\n", array_map(fn (array $event): string => 'data: '.json_encode($event), $events))."\n\n",
         200,
         ['Content-Type' => 'text/event-stream'],
     );
@@ -387,7 +389,7 @@ test('a streamed multi-step pause stores every step so the resume replays each o
 
     $paused = (new RememberingMultiStepApprovableAgent)->forUser($user)->stream('Generate both numbers', provider: 'anthropic');
 
-    $paused->each(fn () => true);
+    $paused->each(fn (): true => true);
 
     $steps = DB::table('agent_conversation_messages')->where('role', 'assistant')->value('steps');
 
@@ -402,11 +404,11 @@ test('a streamed multi-step pause stores every step so the resume replays each o
         ->continue($paused->conversationId, $user)
         ->stream(Decisions::from(['toolu_2' => true]), provider: 'anthropic');
 
-    $resumed->each(fn () => true);
+    $resumed->each(fn (): true => true);
 
     $resumeMessages = collect(Http::recorded())->last()[0]->data()['messages'];
 
-    $turns = collect($resumeMessages)->map(fn (array $message) => [
+    $turns = collect($resumeMessages)->map(fn (array $message): array => [
         $message['role'],
         collect($message['content'])->map(fn (array $block) => $block['tool_use_id'] ?? $block['id'] ?? $block['type'])->all(),
     ])->all();
@@ -420,7 +422,7 @@ test('a streamed multi-step pause stores every step so the resume replays each o
     ]);
 });
 
-test('a resume on a different provider falls back to the generic mapping instead of replaying foreign blocks', function () {
+test('a resume on a different provider falls back to the generic mapping instead of replaying foreign blocks', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     Http::fake([
@@ -469,7 +471,7 @@ test('a resume on a different provider falls back to the generic mapping instead
         ->where('conversation_id', $paused->conversationId)
         ->where('role', 'assistant')
         ->get()
-        ->each(function ($row) {
+        ->each(function ($row): void {
             $meta = json_decode($row->meta, true);
             $meta['provider'] = 'openai';
 
@@ -488,7 +490,7 @@ test('a resume on a different provider falls back to the generic mapping instead
         ->and(collect($assistantTurn['content'])->firstWhere('type', 'tool_use')['id'])->toBe('toolu_1');
 });
 
-test('a resume that pauses again can itself be resumed', function () {
+test('a resume that pauses again can itself be resumed', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     Http::fake([
@@ -552,7 +554,7 @@ test('a resume that pauses again can itself be resumed', function () {
         ->and($resumed->text)->toBe('Both numbers generated.');
 });
 
-test('a plain prompt after an abandoned pause settles the dangling tool call', function () {
+test('a plain prompt after an abandoned pause settles the dangling tool call', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     Http::fake([
@@ -606,8 +608,8 @@ test('a plain prompt after an abandoned pause settles the dangling tool call', f
 
     $messages = collect(Http::recorded())->last()[0]->data()['messages'];
     $toolResults = collect($messages)
-        ->flatMap(fn (array $message) => is_array($message['content']) ? $message['content'] : [])
-        ->filter(fn ($block) => is_array($block) && ($block['type'] ?? null) === 'tool_result');
+        ->flatMap(fn (array $message): array => is_array($message['content']) ? $message['content'] : [])
+        ->filter(fn ($block): bool => is_array($block) && ($block['type'] ?? null) === 'tool_result');
 
     expect($toolResults)->toHaveCount(1)
         ->and($toolResults->first()['tool_use_id'])->toBe('toolu_1');
@@ -619,16 +621,16 @@ test('a plain prompt after an abandoned pause settles the dangling tool call', f
     $messages = collect(collect(Http::recorded())->last()[0]->data()['messages'])->values();
 
     $toolUseIndex = $messages->search(fn (array $message) => collect(is_array($message['content']) ? $message['content'] : [])
-        ->contains(fn ($block) => is_array($block) && ($block['type'] ?? null) === 'tool_use' && $block['id'] === 'toolu_1'));
+        ->contains(fn ($block): bool => is_array($block) && ($block['type'] ?? null) === 'tool_use' && $block['id'] === 'toolu_1'));
 
     $answeringBlocks = collect($messages[$toolUseIndex + 1]['content'] ?? [])
-        ->filter(fn ($block) => is_array($block) && ($block['type'] ?? null) === 'tool_result');
+        ->filter(fn ($block): bool => is_array($block) && ($block['type'] ?? null) === 'tool_result');
 
     expect($toolUseIndex)->not->toBeFalse()
         ->and($answeringBlocks->pluck('tool_use_id')->all())->toBe(['toolu_1']);
 });
 
-test('a streamed resume with mismatched decisions throws before the stream begins and releases the claim', function () {
+test('a streamed resume with mismatched decisions throws before the stream begins and releases the claim', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     Http::fake([
@@ -663,7 +665,7 @@ test('a streamed resume with mismatched decisions throws before the stream begin
 
     $paused = (new RememberingApprovableAgent)->forUser($user)->prompt('Generate a number', provider: 'anthropic');
 
-    expect(fn () => (new RememberingApprovableAgent)
+    expect(fn (): StreamableAgentResponse => (new RememberingApprovableAgent)
         ->continue($paused->conversationId, $user)
         ->stream(Decisions::from(['bogus-id' => true]), provider: 'anthropic')
     )->toThrow(ApprovalMismatchException::class);
@@ -675,7 +677,7 @@ test('a streamed resume with mismatched decisions throws before the stream begin
     expect($resumed->text)->toBe('The number is 72019.');
 });
 
-test('a valid streamed resume checks a gated tool call for approval exactly once', function () {
+test('a valid streamed resume checks a gated tool call for approval exactly once', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     Http::fake([
@@ -695,7 +697,7 @@ test('a valid streamed resume checks a gated tool call for approval exactly once
                 'usage' => ['input_tokens' => 10, 'output_tokens' => 5],
             ]),
             Http::response(
-                implode("\n\n", array_map(fn (array $event) => 'data: '.json_encode($event), [
+                implode("\n\n", array_map(fn (array $event): string => 'data: '.json_encode($event), [
                     ['type' => 'message_start', 'message' => ['id' => 'msg_2', 'model' => 'claude-sonnet-4-6', 'role' => 'assistant', 'content' => [], 'usage' => ['input_tokens' => 10, 'output_tokens' => 0]]],
                     ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'text', 'text' => '']],
                     ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'text_delta', 'text' => 'The number is 72019.']],
@@ -718,12 +720,12 @@ test('a valid streamed resume checks a gated tool call for approval exactly once
         ->continue($paused->conversationId, $user)
         ->stream(Decisions::from(['toolu_1' => true]), provider: 'anthropic');
 
-    $response->each(fn () => true);
+    $response->each(fn (): true => true);
 
     expect(ApprovableNumberGenerator::$approvalChecks)->toBe(1);
 });
 
-test('a resume does not fail over to another provider and re-run the approved tool', function () {
+test('a resume does not fail over to another provider and re-run the approved tool', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     config([
@@ -757,7 +759,7 @@ test('a resume does not fail over to another provider and re-run the approved to
 
     $paused = (new RememberingApprovableAgent)->forUser($user)->prompt('Generate a number', provider: ['primary', 'backup']);
 
-    expect(fn () => (new RememberingApprovableAgent)
+    expect(fn (): AgentResponse => (new RememberingApprovableAgent)
         ->continue($paused->conversationId, $user)
         ->prompt(Decisions::from(['toolu_1' => true]), provider: ['primary', 'backup'])
     )->toThrow(RateLimitedException::class);
@@ -765,7 +767,7 @@ test('a resume does not fail over to another provider and re-run the approved to
     expect(ApprovableNumberGenerator::$invocations)->toBe(1);
 });
 
-test('a successful resume records the approved result exactly once across history', function () {
+test('a successful resume records the approved result exactly once across history', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     Http::fake([
@@ -800,13 +802,13 @@ test('a successful resume records the approved result exactly once across histor
     $recorded = DB::table('agent_conversation_messages')
         ->where('conversation_id', $paused->conversationId)
         ->pluck('steps')
-        ->flatMap(fn ($steps) => collect(json_decode($steps, true))->flatMap(fn ($step) => collect($step['tool_calls'])->filter(fn (array $toolCall) => array_key_exists('result', $toolCall))->pluck('id')))
-        ->filter(fn ($id) => $id === 'toolu_1');
+        ->flatMap(fn ($steps) => collect(json_decode($steps, true))->flatMap(fn ($step) => collect($step['tool_calls'])->filter(fn (array $toolCall): bool => array_key_exists('result', $toolCall))->pluck('id')))
+        ->filter(fn ($id): bool => $id === 'toolu_1');
 
     expect($recorded)->toHaveCount(1);
 });
 
-test('a rejected resume stores and rehydrates the tool result as denied', function () {
+test('a rejected resume stores and rehydrates the tool result as denied', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     Http::fake([
@@ -847,12 +849,12 @@ test('a rejected resume stores and rehydrates the tool result as denied', functi
     $store = new DatabaseConversationStore;
     $messages = $store->getLatestConversationMessages($paused->conversationId, 10);
 
-    $toolResultMessage = $messages->first(fn ($message) => $message instanceof ToolResultMessage);
+    $toolResultMessage = $messages->first(fn ($message): bool => $message instanceof ToolResultMessage);
 
     expect($toolResultMessage->toolResults->first()->denied)->toBeTrue();
 });
 
-test('a rejected resume of a structured agent returns a structured response', function () {
+test('a rejected resume of a structured agent returns a structured response', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     Http::fake([
@@ -884,7 +886,7 @@ test('a rejected resume of a structured agent returns a structured response', fu
         ->and($rejected->structured)->toBe([]);
 });
 
-test('a wildcard rejection resume records the denial once, on the paused row', function () {
+test('a wildcard rejection resume records the denial once, on the paused row', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     Http::fake([
@@ -925,7 +927,7 @@ test('a wildcard rejection resume records the denial once, on the paused row', f
     expect($messages->whereInstanceOf(ToolResultMessage::class))->toHaveCount(1);
 });
 
-test('a resume that fails after the tool runs does not re-execute the tool on retry', function () {
+test('a resume that fails after the tool runs does not re-execute the tool on retry', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     ApprovableNumberGenerator::$invocations = 0;
@@ -948,14 +950,14 @@ test('a resume that fails after the tool runs does not re-execute the tool on re
 
     $paused = (new RememberingApprovableAgent)->forUser($user)->prompt('Generate a number', provider: 'anthropic');
 
-    expect(fn () => (new RememberingApprovableAgent)
+    expect(fn (): AgentResponse => (new RememberingApprovableAgent)
         ->continue($paused->conversationId, $user)
         ->prompt(Decisions::from(['toolu_1' => true]), provider: 'anthropic')
     )->toThrow(Exception::class);
 
     expect(ApprovableNumberGenerator::$invocations)->toBe(1);
 
-    expect(fn () => (new RememberingApprovableAgent)
+    expect(fn (): AgentResponse => (new RememberingApprovableAgent)
         ->continue($paused->conversationId, $user)
         ->prompt(Decisions::from(['toolu_1' => true]), provider: 'anthropic')
     )->toThrow(ApprovalMismatchException::class);
@@ -963,7 +965,7 @@ test('a resume that fails after the tool runs does not re-execute the tool on re
     expect(ApprovableNumberGenerator::$invocations)->toBe(1);
 });
 
-test('a resume folds its result and reply into the paused row instead of writing a newer one', function () {
+test('a resume folds its result and reply into the paused row instead of writing a newer one', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     Http::fake([
@@ -1030,7 +1032,7 @@ test('a resume folds its result and reply into the paused row instead of writing
         ->and($store->pendingApprovalsFor($paused->conversationId))->toBe([]);
 });
 
-test('a completed two-step turn replays step by step on the next prompt', function () {
+test('a completed two-step turn replays step by step on the next prompt', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     $toolUse = fn (string $id, string $text) => Http::response([
@@ -1090,7 +1092,7 @@ test('a completed two-step turn replays step by step on the next prompt', functi
     );
 });
 
-test('a turn that pauses twice replays every step of the turn with its replay blocks on the second resume', function () {
+test('a turn that pauses twice replays every step of the turn with its replay blocks on the second resume', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     $gated = fn (string $signature, string $id) => Http::response([
@@ -1148,7 +1150,7 @@ test('a turn that pauses twice replays every step of the turn with its replay bl
     );
 });
 
-test('a plain call sharing a step with a gated call runs at the pause and both results land on the paused row', function () {
+test('a plain call sharing a step with a gated call runs at the pause and both results land on the paused row', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     Http::fake([
@@ -1194,7 +1196,7 @@ test('a plain call sharing a step with a gated call runs at the pause and both r
         ->prompt(Decisions::from(['toolu_gated' => true]), provider: 'anthropic');
 
     $sentResultIds = collect(collect(Http::recorded())->last()[0]->data()['messages'])
-        ->flatMap(fn (array $message) => is_array($message['content']) ? $message['content'] : [])
+        ->flatMap(fn (array $message): array => is_array($message['content']) ? $message['content'] : [])
         ->where('type', 'tool_result')
         ->pluck('tool_use_id')
         ->all();
@@ -1207,7 +1209,7 @@ test('a plain call sharing a step with a gated call runs at the pause and both r
         ->and($store->pendingApprovalsFor($paused->conversationId))->toBe([]);
 });
 
-test('a resume that dies after a step fails the row it paused on instead of writing a newer one', function () {
+test('a resume that dies after a step fails the row it paused on instead of writing a newer one', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     Http::fake([
@@ -1245,7 +1247,7 @@ test('a resume that dies after a step fails the row it paused on instead of writ
         ->latest('id')
         ->value('id');
 
-    expect(fn () => (new RememberingMultiStepApprovableAgent)
+    expect(fn (): AgentResponse => (new RememberingMultiStepApprovableAgent)
         ->continue($paused->conversationId, $user)
         ->prompt(Decisions::from(['toolu_1' => true]), provider: 'anthropic')
     )->toThrow(Exception::class);
@@ -1263,7 +1265,7 @@ test('a resume that dies after a step fails the row it paused on instead of writ
         ->{'1'}->tool_calls->{'0'}->toMatchArray(['id' => 'toolu_2', 'result' => '72019']);
 });
 
-test('a resume that dies before its first step still fails the row its approval was written to', function () {
+test('a resume that dies before its first step still fails the row its approval was written to', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     Http::fake([
@@ -1287,7 +1289,7 @@ test('a resume that dies before its first step still fails the row its approval 
 
     $paused = (new RememberingMultiStepApprovableAgent)->forUser($user)->prompt('Generate a number', provider: 'anthropic');
 
-    expect(fn () => (new RememberingMultiStepApprovableAgent)
+    expect(fn (): AgentResponse => (new RememberingMultiStepApprovableAgent)
         ->continue($paused->conversationId, $user)
         ->prompt(Decisions::from(['toolu_1' => true]), provider: 'anthropic')
     )->toThrow(Exception::class);

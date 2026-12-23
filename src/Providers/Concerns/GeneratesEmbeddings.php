@@ -60,7 +60,7 @@ trait GeneratesEmbeddings
                 $timeout,
                 $providerOptions,
             ),
-            fn (Throwable $exception) => new EmbeddingsFailed($invocationId, $this, $model, $prompt, $exception),
+            fn (Throwable $exception): EmbeddingsFailed => new EmbeddingsFailed($invocationId, $this, $model, $prompt, $exception),
         ), fn (EmbeddingsResponse $response) => $this->events->dispatch(new EmbeddingsGenerated(
             $invocationId, $this, $model, $prompt, $response,
         )));

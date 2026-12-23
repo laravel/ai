@@ -2,7 +2,7 @@
 
 use Tests\Fixtures\Agents\ToolSearchAgent;
 
-test('agents discover and call a deferred tool through hosted tool search', function (string $provider, string $apiKey, string $model) {
+test('agents discover and call a deferred tool through hosted tool search', function (string $provider, string $apiKey, string $model): void {
     requiresApiKey($apiKey);
 
     $response = (new ToolSearchAgent)->prompt(

@@ -19,6 +19,6 @@ abstract class Prompt
      */
     public function hasApprovalDecisions(): bool
     {
-        return $this->approvalDecisions !== null;
+        return $this->approvalDecisions instanceof Decisions;
     }
 }

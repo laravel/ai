@@ -169,7 +169,7 @@ test('an outer middleware receives a step result when an inner middleware short-
 test('a failed step reports the model the middleware chose', function (): void {
     Event::fake([StepFailed::class]);
 
-    AssistantAgent::fake([fn () => throw new RuntimeException('Provider down.')]);
+    AssistantAgent::fake([fn (): never => throw new RuntimeException('Provider down.')]);
 
     expect(fn (): mixed => (new AssistantAgent)
         ->withMiddleware([fn (PendingStep $step, Closure $next) => $next($step->withModel('other-model'))])
@@ -264,7 +264,7 @@ test('agent middleware that replaces a streamed step response narrates the repla
     expect(array_map(fn (TextDelta $event): string => $event->delta, $deltas))->toBe(['Replaced']);
 });
 
-test('step provider options override the agent\'s own', function (): void {
+test("step provider options override the agent's own", function (): void {
     Event::fake([StartingStep::class]);
 
     $agent = new class extends AssistantAgent implements HasProviderOptions
@@ -477,7 +477,7 @@ test('agent middleware must return the next step result or a step response', fun
     AssistantAgent::fake(['Fake response']);
 
     (new AssistantAgent)
-        ->withMiddleware([fn (PendingStep $step, Closure $next) => 'nope'])
+        ->withMiddleware([fn (PendingStep $step, Closure $next): string => 'nope'])
         ->prompt('Test prompt');
 })->throws(LogicException::class, 'Agent middleware must return the next step result or a StepResponse.');
 
@@ -487,7 +487,7 @@ test('agent middleware that fails before the model is called fails the run witho
     AssistantAgent::fake(['Fake response']);
 
     expect(fn (): mixed => (new AssistantAgent)
-        ->withMiddleware([fn (PendingStep $step, Closure $next) => throw new RuntimeException('Blocked by middleware.')])
+        ->withMiddleware([fn (PendingStep $step, Closure $next): never => throw new RuntimeException('Blocked by middleware.')])
         ->prompt('Test prompt'))->toThrow(RuntimeException::class, 'Blocked by middleware.');
 
     Event::assertNotDispatched(StepFailed::class);

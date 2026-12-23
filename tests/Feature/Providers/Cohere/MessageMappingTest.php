@@ -8,6 +8,7 @@ use Laravel\Ai\Files\Base64Image;
 use Laravel\Ai\Files\Document;
 use Laravel\Ai\Files\RemoteImage;
 use Laravel\Ai\Messages\Message;
+use Laravel\Ai\Responses\AgentResponse;
 use Tests\Fixtures\Agents\ToolUsingAgent;
 
 use function Laravel\Ai\agent;
@@ -117,7 +118,7 @@ test('uploaded image maps to data uri', function (): void {
 test('document attachments throw', function (): void {
     Http::fake(['*' => $this->fakeTextResponse()]);
 
-    expect(fn () => agent('You are helpful.')->prompt(
+    expect(fn (): AgentResponse => agent('You are helpful.')->prompt(
         'What is in this document?',
         attachments: [Document::fromString('contents', 'text/plain')],
         provider: 'cohere',
@@ -132,7 +133,7 @@ test('document attachments throw', function (): void {
 test('audio attachments throw', function (): void {
     Http::fake(['*' => $this->fakeTextResponse()]);
 
-    expect(fn () => agent('You are helpful.')->prompt(
+    expect(fn (): AgentResponse => agent('You are helpful.')->prompt(
         'What is in this recording?',
         attachments: [Audio::fromBase64(base64_encode('fake-audio'), 'audio/mpeg')],
         provider: 'cohere',

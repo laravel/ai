@@ -70,15 +70,13 @@ test('a resume streams the decision map instead of the prompt', function (): voi
 
     $job = new BroadcastAgent(
         agent: new ConversationalAgent,
-        channels: new Channel('test-channel'),
         prompt: Decisions::from(['call-1' => Decision::approve()]),
+        channels: new Channel('test-channel'),
     );
 
     $job->handle();
 
-    ConversationalAgent::assertPrompted(function ($prompt) {
-        return $prompt->approvalDecisions?->get('call-1')?->isApproved() === true;
-    });
+    ConversationalAgent::assertPrompted(fn ($prompt): bool => $prompt->approvalDecisions?->get('call-1')?->isApproved() === true);
 });
 
 test('failed broadcasts a stream_failed event with recoverable false on the configured channel', function (): void {

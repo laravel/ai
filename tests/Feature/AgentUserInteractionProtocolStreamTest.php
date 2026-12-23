@@ -65,7 +65,7 @@ function agUiEvents(Response $response): array
     }
 
     return collect(explode("\n\n", $frames))
-        ->map(fn (string $frame) => json_decode(str_replace('data: ', '', $frame), true))
+        ->map(fn (string $frame): mixed => json_decode(str_replace('data: ', '', $frame), true))
         ->all();
 }
 
@@ -86,7 +86,7 @@ function agUiRunFinished(string $reason = 'stop'): array
     ];
 }
 
-test('a text stream emits run, step, and text message events', function () {
+test('a text stream emits run, step, and text message events', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new TextStart('event-1', 'msg-1', time()),
@@ -106,7 +106,7 @@ test('a text stream emits run, step, and text message events', function () {
     ]);
 });
 
-test('the run finished event carries the combined usage and finish reason', function () {
+test('the run finished event carries the combined usage and finish reason', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new StreamEnd('event-1', 'length', new TextUsage(inputTokens: 10, outputTokens: 5, reasoningTokens: 2), time()),
@@ -128,7 +128,7 @@ test('the run finished event carries the combined usage and finish reason', func
     ]);
 });
 
-test('a multi step run combines the usage of every step', function () {
+test('a multi step run combines the usage of every step', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new StreamEnd('event-1', 'tool_calls', new TextUsage(inputTokens: 10, outputTokens: 5), time()),
@@ -145,7 +145,7 @@ test('a multi step run combines the usage of every step', function () {
     ])->and(end($events)['metadata'])->toBe(['finishReason' => 'stop']);
 });
 
-test('the response is served as an unbuffered event stream', function () {
+test('the response is served as an unbuffered event stream', function (): void {
     $response = (new StreamableAgentResponse('invocation-1', fn () => yield from [], new Data\Meta('anthropic', 'claude-sonnet-4-6')))
         ->usingProtocol(new AgentUserInteractionProtocol)
         ->toResponse(request());
@@ -154,7 +154,7 @@ test('the response is served as an unbuffered event stream', function () {
         ->and($response->headers->get('Cache-Control'))->toContain('no-cache, no-transform');
 });
 
-test('a first turn stream emits the thread id the conversation is stored under', function () {
+test('a first turn stream emits the thread id the conversation is stored under', function (): void {
     app()->instance(ConversationStore::class, new FakeConversationStore);
 
     RememberingAssistantAgent::fake(['Fake response']);
@@ -173,7 +173,7 @@ test('a first turn stream emits the thread id the conversation is stored under',
         ->and(end($events)['threadId'])->toBe($agent->currentConversation());
 });
 
-test('a remembered stream reports the assistant row it wrote', function () {
+test('a remembered stream reports the assistant row it wrote', function (): void {
     app()->instance(ConversationStore::class, new FakeConversationStore);
 
     RememberingAssistantAgent::fake(['Fake response']);
@@ -195,7 +195,7 @@ test('a remembered stream reports the assistant row it wrote', function () {
         ->and($finished['messageId'])->toBe($response->assistantMessageId);
 });
 
-test('a stored run reports the row it wrote for the prompt', function () {
+test('a stored run reports the row it wrote for the prompt', function (): void {
     RememberingAssistantAgent::fake(['Fake response']);
 
     $user = new class
@@ -212,7 +212,7 @@ test('a stored run reports the row it wrote for the prompt', function () {
         ->and($response->userMessageId)->not->toBe($response->assistantMessageId);
 });
 
-test('a stored run also reports its message ids in the run finished metadata', function () {
+test('a stored run also reports its message ids in the run finished metadata', function (): void {
     RememberingAssistantAgent::fake(['Fake response']);
 
     $user = new class
@@ -234,7 +234,7 @@ test('a stored run also reports its message ids in the run finished metadata', f
         ->and($finished['userMessageId'])->toBe($response->userMessageId);
 });
 
-test('a stream that persists nothing omits the message id', function () {
+test('a stream that persists nothing omits the message id', function (): void {
     $events = agUiProtocolEvents([
         new TextStart('event-1', 'msg-1', time()),
         new TextDelta('event-2', 'msg-1', 'Hello', time()),
@@ -246,7 +246,7 @@ test('a stream that persists nothing omits the message id', function () {
         ->and(end($events))->not->toHaveKey('userMessageId');
 });
 
-test('an ownerless approval stream persists the thread id it emits', function () {
+test('an ownerless approval stream persists the thread id it emits', function (): void {
     app()->instance(ConversationStore::class, new FakeConversationStore);
 
     RememberingApprovableAgent::fake([
@@ -263,7 +263,7 @@ test('an ownerless approval stream persists the thread id it emits', function ()
         ->and(end($events)['outcome']['type'])->toBe('interrupt');
 });
 
-test('a run without an explicit identity falls back to the conversation and invocation ids', function () {
+test('a run without an explicit identity falls back to the conversation and invocation ids', function (): void {
     $response = (new StreamableAgentResponse('invocation-1', fn () => yield from [
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new StreamEnd('event-1', 'stop', new TextUsage, time()),
@@ -278,7 +278,7 @@ test('a run without an explicit identity falls back to the conversation and invo
     ]);
 });
 
-test('rendering the same response twice emits the same run', function () {
+test('rendering the same response twice emits the same run', function (): void {
     $response = (new StreamableAgentResponse('invocation-1', fn () => yield from [
         new ToolResult('event-1', new Data\ToolResult('call-1', 'DeleteFile', ['path' => 'a.txt'], 'deleted'), true, null, time()),
         new StreamEnd('event-2', 'stop', new TextUsage, time()),
@@ -289,7 +289,7 @@ test('rendering the same response twice emits the same run', function () {
     expect($render())->toBe($render());
 });
 
-test('a run without a conversation generates a thread id', function () {
+test('a run without a conversation generates a thread id', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new StreamEnd('event-1', 'stop', new TextUsage, time()),
@@ -299,7 +299,7 @@ test('a run without a conversation generates a thread id', function () {
         ->and($events[0]['runId'])->toBe('invocation-1');
 });
 
-test('a reasoning stream wraps the reasoning message in reasoning events', function () {
+test('a reasoning stream wraps the reasoning message in reasoning events', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ReasoningStart('event-1', 'reasoning-1', time()),
@@ -319,7 +319,7 @@ test('a reasoning stream wraps the reasoning message in reasoning events', funct
         ->and($events[4])->toBe(['type' => 'REASONING_MESSAGE_CONTENT', 'messageId' => 'reasoning-1', 'delta' => 'Considering the options.']);
 });
 
-test('a tool executed within the run emits its call and result events', function () {
+test('a tool executed within the run emits its call and result events', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolCall('event-1', new Data\ToolCall('call-1', 'GetWeather', ['city' => 'Lisbon']), time()),
@@ -339,7 +339,7 @@ test('a tool executed within the run emits its call and result events', function
     ]);
 });
 
-test('preliminary tool output streams as an activity snapshot beside the terminal tool result', function () {
+test('preliminary tool output streams as an activity snapshot beside the terminal tool result', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolCall('event-1', new Data\ToolCall('call-1', 'document_specialist', ['task' => 'Report']), time()),
@@ -369,7 +369,7 @@ test('preliminary tool output streams as an activity snapshot beside the termina
     ]);
 });
 
-test('a tool input streamed by the provider emits its arguments as they arrive and closes the call once', function () {
+test('a tool input streamed by the provider emits its arguments as they arrive and closes the call once', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolInputStart('event-1', 'call-1', 'GetWeather', time()),
@@ -393,7 +393,7 @@ test('a tool input streamed by the provider emits its arguments as they arrive a
     ]);
 });
 
-test('a tool input that streamed no arguments sends an empty json object with its tool call', function () {
+test('a tool input that streamed no arguments sends an empty json object with its tool call', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolInputStart('event-1', 'call-1', 'GetTime', time()),
@@ -408,7 +408,7 @@ test('a tool input that streamed no arguments sends an empty json object with it
     ]);
 });
 
-test('a tool input that never completed ends the call and reports it as failed', function () {
+test('a tool input that never completed ends the call and reports it as failed', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolInputStart('event-1', 'call-1', 'GetWeather', time()),
@@ -433,7 +433,7 @@ test('a tool input that never completed ends the call and reports it as failed',
     ]);
 });
 
-test('a tool input error for a call that never started emits nothing', function () {
+test('a tool input error for a call that never started emits nothing', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolInputError('event-1', 'call-1', 'GetWeather', '', 'This tool call was not executed because its input did not complete.', time()),
@@ -448,7 +448,7 @@ test('a tool input error for a call that never started emits nothing', function 
     ]);
 });
 
-test('a tool call without arguments streams an empty json object', function () {
+test('a tool call without arguments streams an empty json object', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolCall('event-1', new Data\ToolCall('call-1', 'GetTime', []), time()),
@@ -458,7 +458,7 @@ test('a tool call without arguments streams an empty json object', function () {
     expect($events[3])->toBe(['type' => 'TOOL_CALL_ARGS', 'toolCallId' => 'call-1', 'delta' => '{}']);
 });
 
-test('a non string tool result is encoded as json content', function () {
+test('a non string tool result is encoded as json content', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolCall('event-1', new Data\ToolCall('call-1', 'GetWeather', ['city' => 'Lisbon']), time()),
@@ -475,7 +475,7 @@ test('a non string tool result is encoded as json content', function () {
     ]);
 });
 
-test('a failed tool call streams its error as the result content', function () {
+test('a failed tool call streams its error as the result content', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolCall('event-1', new Data\ToolCall('call-1', 'GetWeather', ['city' => 'Lisbon']), time()),
@@ -486,7 +486,7 @@ test('a failed tool call streams its error as the result content', function () {
     expect($events[5]['content'])->toBe('The city is unknown.');
 });
 
-test('a failed tool call without an error message streams a default result content', function () {
+test('a failed tool call without an error message streams a default result content', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolCall('event-1', new Data\ToolCall('call-1', 'GetWeather', ['city' => 'Lisbon']), time()),
@@ -497,7 +497,7 @@ test('a failed tool call without an error message streams a default result conte
     expect($events[5]['content'])->toBe('The tool call failed.');
 });
 
-test('a multi step run wraps each provider step in step events', function () {
+test('a multi step run wraps each provider step in step events', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolCall('event-1', new Data\ToolCall('call-1', 'GetWeather', ['city' => 'Lisbon']), time()),
@@ -518,7 +518,7 @@ test('a multi step run wraps each provider step in step events', function () {
         ->toBe(['1', '1', '2', '2']);
 });
 
-test('a paused run finishes with an interrupt outcome for each pending approval', function () {
+test('a paused run finishes with an interrupt outcome for each pending approval', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolCall('event-1', new Data\ToolCall('call-1', 'DeleteFile', ['path' => 'a.txt']), time()),
@@ -554,7 +554,7 @@ test('a paused run finishes with an interrupt outcome for each pending approval'
     ]);
 });
 
-test('a paused run reports its interrupt outcome even when the stream later throws', function () {
+test('a paused run reports its interrupt outcome even when the stream later throws', function (): void {
     Exceptions::fake();
 
     $events = agUiProtocolEvents(function () {
@@ -573,7 +573,7 @@ test('a paused run reports its interrupt outcome even when the stream later thro
     Exceptions::assertReported(RuntimeException::class);
 });
 
-test('a resume the store rejects mid-stream ends the real stream with the mismatch code', function () {
+test('a resume the store rejects mid-stream ends the real stream with the mismatch code', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     Exceptions::fake();
@@ -617,7 +617,7 @@ test('a resume the store rejects mid-stream ends the real stream with the mismat
     Exceptions::assertReported(ApprovalMismatchException::class);
 });
 
-test('a pending approval without a reason omits the interrupt message', function () {
+test('a pending approval without a reason omits the interrupt message', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ToolApprovalRequest('event-1', collect([
@@ -629,7 +629,7 @@ test('a pending approval without a reason omits the interrupt message', function
     expect(end($events)['outcome']['interrupts'][0])->not->toHaveKey('message');
 });
 
-test('a run paused on input asks for the values its schema describes', function () {
+test('a run paused on input asks for the values its schema describes', function (): void {
     $schema = ['type' => 'object', 'properties' => ['answer' => ['type' => 'string']], 'required' => ['answer']];
 
     $events = agUiProtocolEvents([
@@ -648,7 +648,7 @@ test('a run paused on input asks for the values its schema describes', function 
         ->and($interrupt['responseSchema'])->toBe($schema);
 });
 
-test('a resumed run emits the approved tool result for the prior turn tool call', function () {
+test('a resumed run emits the approved tool result for the prior turn tool call', function (): void {
     $events = agUiProtocolEvents([
         new ToolResult('event-1', new Data\ToolResult('call-1', 'DeleteFile', ['path' => 'a.txt'], 'deleted'), true, null, time()),
         new StreamStart('msg-2', 'anthropic', 'claude-sonnet-4-6', time()),
@@ -668,7 +668,7 @@ test('a resumed run emits the approved tool result for the prior turn tool call'
     ]);
 });
 
-test('a resumed run streams the replayed tool result without restating its call', function () {
+test('a resumed run streams the replayed tool result without restating its call', function (): void {
     $events = agUiProtocolEvents([
         new ToolResult('event-1', new Data\ToolResult('call-1', 'DeleteFile', ['path' => 'a.txt'], 'deleted'), true, null, time()),
         new StreamEnd('event-2', 'stop', new TextUsage, time()),
@@ -679,7 +679,7 @@ test('a resumed run streams the replayed tool result without restating its call'
     ]);
 });
 
-test('a rejected approval streams the rejection as the tool result content', function () {
+test('a rejected approval streams the rejection as the tool result content', function (): void {
     $events = agUiProtocolEvents([
         new ToolResult('event-1', new Data\ToolResult('call-1', 'DeleteFile', ['path' => 'a.txt'], 'The user rejected this tool call.'), false, 'The user rejected this tool call.', time(), denied: true),
         new StreamEnd('event-2', 'stop', new TextUsage, time()),
@@ -695,7 +695,7 @@ test('a rejected approval streams the rejection as the tool result content', fun
     ]);
 });
 
-test('a failed tool call reports an error without marking it denied', function () {
+test('a failed tool call reports an error without marking it denied', function (): void {
     $events = agUiProtocolEvents([
         new ToolResult('event-1', new Data\ToolResult('call-1', 'DeleteFile', ['path' => 'a.txt'], 'The tool call failed: disk unavailable.'), false, 'The tool call failed: disk unavailable.', time()),
         new StreamEnd('event-2', 'stop', new TextUsage, time()),
@@ -711,7 +711,7 @@ test('a failed tool call reports an error without marking it denied', function (
     ]);
 });
 
-test('a cited text stream emits a custom citation event', function () {
+test('a cited text stream emits a custom citation event', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new Citation('event-1', 'msg-1', new Data\UrlCitation('https://laravel.com/docs', 'Laravel Documentation'), time()),
@@ -725,7 +725,7 @@ test('a cited text stream emits a custom citation event', function () {
     ]);
 });
 
-test('a url citation without a title omits only the title from the custom event', function () {
+test('a url citation without a title omits only the title from the custom event', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new Citation('event-1', 'msg-1', new Data\UrlCitation('https://laravel.com/docs'), time()),
@@ -735,7 +735,7 @@ test('a url citation without a title omits only the title from the custom event'
     expect($events[2]['value'])->toBe(['url' => 'https://laravel.com/docs']);
 });
 
-test('an unknown citation type is skipped instead of ending the run', function () {
+test('an unknown citation type is skipped instead of ending the run', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new Citation('event-1', 'msg-1', new class extends Data\Citation {}, time()),
@@ -747,7 +747,7 @@ test('an unknown citation type is skipped instead of ending the run', function (
     ]);
 });
 
-test('a provider hosted tool emits a custom provider tool event', function () {
+test('a provider hosted tool emits a custom provider tool event', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new ProviderToolEvent('event-1', 'item-1', 'web_search_call', ['query' => 'laravel'], 'completed', time(), 'anthropic'),
@@ -767,7 +767,7 @@ test('a provider hosted tool emits a custom provider tool event', function () {
     ]);
 });
 
-test('events streamed after an error are dropped because the run has ended', function () {
+test('events streamed after an error are dropped because the run has ended', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new Error('event-1', 'overloaded_error', 'Overloaded', false, time()),
@@ -780,7 +780,7 @@ test('events streamed after an error are dropped because the run has ended', fun
     ]);
 });
 
-test('the thread id adopts a conversation id surfaced after streaming begins', function () {
+test('the thread id adopts a conversation id surfaced after streaming begins', function (): void {
     $response = null;
 
     $response = new StreamableAgentResponse('invocation-1', function () use (&$response) {
@@ -799,7 +799,7 @@ test('the thread id adopts a conversation id surfaced after streaming begins', f
     ]);
 });
 
-test('a failed run emits a run error instead of a run finished event', function () {
+test('a failed run emits a run error instead of a run finished event', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new TextStart('event-1', 'msg-1', time()),
@@ -814,7 +814,7 @@ test('a failed run emits a run error instead of a run finished event', function 
     ]);
 });
 
-test('a stream end after an error does not finish the run', function () {
+test('a stream end after an error does not finish the run', function (): void {
     $events = agUiProtocolEvents([
         new StreamStart('msg-1', 'anthropic', 'claude-sonnet-4-6', time()),
         new Error('event-1', 'overloaded_error', 'Overloaded', false, time()),
@@ -826,7 +826,7 @@ test('a stream end after an error does not finish the run', function () {
     ]);
 });
 
-test('an exception mid run is reported and emitted as a masked run error', function () {
+test('an exception mid run is reported and emitted as a masked run error', function (): void {
     Exceptions::fake();
 
     $events = agUiProtocolEvents(function () {
@@ -846,7 +846,7 @@ test('an exception mid run is reported and emitted as a masked run error', funct
     Exceptions::assertReported(RuntimeException::class);
 });
 
-test('a provider stream error followed by the loop exception emits a single run error', function () {
+test('a provider stream error followed by the loop exception emits a single run error', function (): void {
     Exceptions::fake();
 
     $events = agUiProtocolEvents(function () {
@@ -868,7 +868,7 @@ test('a provider stream error followed by the loop exception emits a single run 
     Exceptions::assertNothingReported();
 });
 
-test('an unexpected exception after a run error is still reported', function () {
+test('an unexpected exception after a run error is still reported', function (): void {
     Exceptions::fake();
 
     $events = agUiProtocolEvents(function () {
@@ -883,7 +883,7 @@ test('an unexpected exception after a run error is still reported', function () 
     Exceptions::assertReported(RuntimeException::class);
 });
 
-test('a faked multi step agent stream emits a well formed run', function () {
+test('a faked multi step agent stream emits a well formed run', function (): void {
     MultiStepToolAgent::fake([
         new Data\ToolCall('call-1', 'FixedNumberGenerator', []),
         'The number is 72019.',
@@ -896,7 +896,7 @@ test('a faked multi step agent stream emits a well formed run', function () {
     $types = collect(agUiEvents($response))->pluck('type');
 
     // Collapse the streamed text deltas so only the run's event sequence is asserted...
-    expect($types->filter(fn (string $type, int $key) => $type !== $types->get($key - 1))->values()->all())->toBe([
+    expect($types->filter(fn (string $type, int $key): bool => $type !== $types->get($key - 1))->values()->all())->toBe([
         'RUN_STARTED', 'STEP_STARTED',
         'TOOL_CALL_START', 'TOOL_CALL_ARGS', 'TOOL_CALL_END', 'TOOL_CALL_RESULT',
         'STEP_FINISHED', 'STEP_STARTED',
@@ -905,12 +905,11 @@ test('a faked multi step agent stream emits a well formed run', function () {
     ]);
 });
 
-test('an exception before the run starts emits a masked run error within a started run', function () {
+test('an exception before the run starts emits a masked run error within a started run', function (): void {
     Exceptions::fake();
 
-    $events = agUiProtocolEvents(function () {
+    $events = agUiProtocolEvents(function (): void {
         throw new RuntimeException('Broken pipe');
-        yield null;
     });
 
     expect($events)->toBe([

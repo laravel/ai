@@ -16,7 +16,8 @@ use Laravel\Mcp\ResponseFactory;
 
 class McpServerTool implements Approvable, Tool
 {
-    use InteractsWithApprovals, NormalizesMcpResult;
+    use InteractsWithApprovals;
+    use NormalizesMcpResult;
 
     /**
      * The MCP server tool class name.

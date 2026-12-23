@@ -269,7 +269,7 @@ test('user message with pdf document attachment produces document block', functi
 });
 
 test('repeated document names are numbered across messages', function (): void {
-    $pdf = fn (?string $name = null) => tap(new Base64Document(base64_encode('pdf-bytes'), 'application/pdf'), fn ($document) => $name && $document->as($name));
+    $pdf = fn (?string $name = null) => tap(new Base64Document(base64_encode('pdf-bytes'), 'application/pdf'), fn ($document): bool => $name && $document->as($name));
 
     $formatted = textGateway()->callFormatMessages([
         new UserMessage('first', [$pdf('KYC.pdf'), $pdf('KYC.pdf'), $pdf()]),
@@ -284,7 +284,7 @@ test('repeated document names are numbered across messages', function (): void {
 });
 
 test('document names in earlier messages do not change when a message is added', function (): void {
-    $pdf = fn (string $name) => (new Base64Document(base64_encode('pdf-bytes'), 'application/pdf'))->as($name);
+    $pdf = fn (string $name): Base64Document => (new Base64Document(base64_encode('pdf-bytes'), 'application/pdf'))->as($name);
 
     $history = [
         new UserMessage('first', [$pdf('report.pdf'), $pdf('report.pdf')]),
@@ -298,7 +298,7 @@ test('document names in earlier messages do not change when a message is added',
 });
 
 test('numbered document names stay within 200 characters', function (): void {
-    $pdf = fn () => (new Base64Document(base64_encode('pdf-bytes'), 'application/pdf'))->as(str_repeat('a', 250).'.pdf');
+    $pdf = fn (): Base64Document => (new Base64Document(base64_encode('pdf-bytes'), 'application/pdf'))->as(str_repeat('a', 250).'.pdf');
 
     $formatted = textGateway()->callFormatMessages([new UserMessage('here', [$pdf(), $pdf()])]);
 
@@ -442,7 +442,7 @@ test('image format throws when mime type is unsupported', function (): void {
 });
 
 test('image format throws when mime type is missing', function (): void {
-    expect(fn () => textGateway()->callGetImageFormat(new Base64Image(base64_encode('image-bytes'), null)))
+    expect(fn () => textGateway()->callGetImageFormat(new Base64Image(base64_encode('image-bytes'))))
         ->toThrow(InvalidArgumentException::class, 'Unable to determine MIME type');
 });
 

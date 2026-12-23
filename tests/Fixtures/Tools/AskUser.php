@@ -43,7 +43,7 @@ class AskUser implements RequiresInput, Tool
         $typed = array_values(array_diff($answers, $request['options']));
 
         return new Response(
-            'The user answered: '.implode(', ', $answers).($typed ? '. Typed by the user: '.implode(', ', $typed) : ''),
+            'The user answered: '.implode(', ', $answers).($typed !== [] ? '. Typed by the user: '.implode(', ', $typed) : ''),
             data: ['question' => $request['question'], 'answers' => $answers, 'typed' => $typed],
         );
     }

@@ -27,7 +27,7 @@ class ReasoningDelta extends StreamEvent
         return static::joinReasoning(
             Collection::wrap($events)
                 ->whereInstanceOf(ReasoningDelta::class)
-                ->groupBy(fn (ReasoningDelta $event) => $event->reasoningId)
+                ->groupBy(fn (ReasoningDelta $event): string => $event->reasoningId)
                 ->map(fn (Collection $deltas) => $deltas->pluck('delta')->implode(''))
                 ->values()
         );

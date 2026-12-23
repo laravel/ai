@@ -105,23 +105,18 @@ trait Promptable
 
         [$parentInvocationId, $parentToolInvocationId] = ParentInvocation::current();
 
-        $run = function (TextProvider $provider, string $model, bool $isFinalAttempt = true) use (
-            $text, $attachments, $timeout, $invocationId, $approvalDecisions,
-            $parentInvocationId, $parentToolInvocationId, $messages, $tools
-        ): AgentResponse {
-            return $provider->prompt(
-                new AgentPrompt(
-                    $this, $text, $attachments, $provider, $model, $this->getTimeout($timeout),
-                    invocationId: $invocationId,
-                    approvalDecisions: $approvalDecisions,
-                    parentInvocationId: $parentInvocationId,
-                    parentToolInvocationId: $parentToolInvocationId,
-                    isFinalAttempt: $isFinalAttempt,
-                    messages: $messages,
-                    tools: $tools,
-                )
-            );
-        };
+        $run = (fn (TextProvider $provider, string $model, bool $isFinalAttempt = true): AgentResponse => $provider->prompt(
+            new AgentPrompt(
+                $this, $text, $attachments, $provider, $model, $this->getTimeout($timeout),
+                invocationId: $invocationId,
+                approvalDecisions: $approvalDecisions,
+                parentInvocationId: $parentInvocationId,
+                parentToolInvocationId: $parentToolInvocationId,
+                isFinalAttempt: $isFinalAttempt,
+                messages: $messages,
+                tools: $tools,
+            )
+        ));
 
         if ($approvalDecisions !== null) {
             [$provider, $model] = $this->iterateProvidersWithFailover($providers)->current();
@@ -158,7 +153,7 @@ trait Promptable
         ?string $model,
         ?int $timeout): StreamableAgentResponse
     {
-        $providers = $approvalDecisions !== null
+        $providers = $approvalDecisions instanceof Decisions
             ? $this->providersForApprovalContinuation($provider, $model)
             : $this->getProvidersAndModelsForFailover($provider, $model);
         $resolvedTimeout = $this->getTimeout($timeout);
@@ -347,7 +342,7 @@ trait Promptable
         }
 
         $this->adHocMessages = Collection::make($messages)
-            ->flatMap(fn ($message) => is_array($message) && isset($message['parts'])
+            ->flatMap(fn ($message): array => is_array($message) && isset($message['parts'])
                 ? Vercel::fromUiMessages([$message])
                 : [Message::tryFrom($message)])
             ->all();
@@ -404,7 +399,7 @@ trait Promptable
      */
     private function flushAdHocMessages(): ?array
     {
-        return tap($this->adHocMessages, fn () => $this->adHocMessages = null);
+        return tap($this->adHocMessages, fn (): null => $this->adHocMessages = null);
     }
 
     /**

@@ -12,6 +12,10 @@ use Laravel\Ai\Classification\Score;
 use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Exceptions\RateLimitedException;
 use Laravel\Ai\Files\Image;
+use Laravel\Ai\Files\LocalImage;
+use Laravel\Ai\Files\ProviderImage;
+use Laravel\Ai\Files\RemoteImage;
+use Laravel\Ai\Responses\ClassificationResponse;
 use Laravel\Ai\Responses\Data\BooleanAnswer;
 use Laravel\Ai\Responses\Data\ChoiceAnswer;
 use Laravel\Ai\Responses\Data\ScoreAnswer;
@@ -324,7 +328,7 @@ test('requests without attachments do not send assets or the images header', fun
 test('images that need a key the structured state already uses are rejected before any request', function (array $state, array $attachments, string $key): void {
     Http::fake();
 
-    expect(fn () => Classification::of($state, $attachments)
+    expect(fn (): ClassificationResponse => Classification::of($state, $attachments)
         ->question('damaged', new Boolean('Damaged?'))
         ->classify(provider: 'typesafe'))->toThrow(InvalidArgumentException::class, "TypeSafe adds images to a structured state under their attachment names, or [images] when unnamed; [{$key}] already in the state.");
 
@@ -339,15 +343,15 @@ test('attachments that are not supported images are rejected before any request'
         'example.com/*' => Http::response('<html></html>', 200, ['Content-Type' => 'text/html']),
     ]);
 
-    expect(fn () => Classification::of('Inspect this.', [$attachment()])
+    expect(fn (): ClassificationResponse => Classification::of('Inspect this.', [$attachment()])
         ->question('visible_damage', new Boolean('Damaged?'))
         ->classify(provider: 'typesafe'))->toThrow(InvalidArgumentException::class, $message);
 
     Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'api.typesafe.ai'));
 })->with([
-    'provider image' => [fn () => Image::fromId('file_123'), 'TypeSafe decisions only accept images with inline content; [Laravel\\Ai\\Files\\ProviderImage] given.'],
+    'provider image' => [fn (): ProviderImage => Image::fromId('file_123'), 'TypeSafe decisions only accept images with inline content; [Laravel\\Ai\\Files\\ProviderImage] given.'],
     'pdf upload' => [fn () => UploadedFile::fake()->createWithContent('invoice.pdf', 'pdf-bytes')->mimeType('application/pdf'), '[application/pdf] given.'],
     'webp upload' => [fn () => UploadedFile::fake()->createWithContent('photo.webp', 'webp-bytes')->mimeType('image/webp'), 'TypeSafe decisions only accept JPEG or PNG images; [image/webp] given.'],
-    'gif file' => [fn () => Image::fromPath(__DIR__.'/../../../Fixtures/Images/red.png', 'image/gif'), '[image/gif] given.'],
-    'html served as a remote image' => [fn () => Image::fromUrl('https://example.com/product.png'), '[text/html] given.'],
+    'gif file' => [fn (): LocalImage => Image::fromPath(__DIR__.'/../../../Fixtures/Images/red.png', 'image/gif'), '[image/gif] given.'],
+    'html served as a remote image' => [fn (): RemoteImage => Image::fromUrl('https://example.com/product.png'), '[text/html] given.'],
 ]);

@@ -98,10 +98,10 @@ trait StreamsText
 
                                     yield $event;
                                 }
-                            } catch (Throwable $exception) {
-                                $this->recordAgentFailure($invocationId, $prompt, $exception, retryable: ! $streamable->hasYielded());
+                            } catch (Throwable $throwable) {
+                                $this->recordAgentFailure($invocationId, $prompt, $throwable, retryable: ! $streamable->hasYielded());
 
-                                throw $exception;
+                                throw $throwable;
                             }
                         },
                         $meta,
@@ -120,10 +120,10 @@ trait StreamsText
 
                     return $streamable;
                 });
-        } catch (Throwable $exception) {
-            $this->recordAgentFailure($invocationId, $prompt, $exception);
+        } catch (Throwable $throwable) {
+            $this->recordAgentFailure($invocationId, $prompt, $throwable);
 
-            throw $exception;
+            throw $throwable;
         }
 
         return $response->then(function (StreamedAgentResponse $response) use ($invocationId, $prompt, &$resolvedApprovalResults): void {

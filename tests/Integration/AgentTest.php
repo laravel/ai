@@ -477,7 +477,7 @@ test('a throwing tool returns its failure to the model', function (string $provi
     Event::assertDispatched(ToolFailed::class);
 })->with('agent-providers');
 
-test('openai replays echoed output blocks on a store=false tool-call continuation', function () {
+test('openai replays echoed output blocks on a store=false tool-call continuation', function (): void {
     requiresApiKey('OPENAI_API_KEY');
 
     config(['ai.providers.openai' => [
@@ -495,7 +495,7 @@ test('openai replays echoed output blocks on a store=false tool-call continuatio
         ->and($response->toolCalls)->toHaveCount(1);
 });
 
-test('openai-compatible streams parallel tool calls sent without an index and finished with stop', function () {
+test('openai-compatible streams parallel tool calls sent without an index and finished with stop', function (): void {
     requiresApiKey('GEMINI_API_KEY');
 
     config(['ai.providers.openai-compatible' => [
@@ -517,7 +517,7 @@ test('openai-compatible streams parallel tool calls sent without an index and fi
         ->and($response->text)->toContain('72019');
 });
 
-test('openai-compatible prompts with a tool call finished with stop', function () {
+test('openai-compatible prompts with a tool call finished with stop', function (): void {
     requiresApiKey('GEMINI_API_KEY');
 
     config(['ai.providers.openai-compatible' => [

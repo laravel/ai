@@ -55,7 +55,7 @@ trait Classifies
                 $providerOptions,
                 $attachments,
             ),
-            fn (Throwable $exception) => new ClassificationFailed($invocationId, $this, $model, $prompt, $exception),
+            fn (Throwable $exception): ClassificationFailed => new ClassificationFailed($invocationId, $this, $model, $prompt, $exception),
         ), fn (ClassificationResponse $response) => $this->events->dispatch(new Classified(
             $invocationId, $this, $model, $prompt, $response,
         )));

@@ -19,6 +19,7 @@ use Laravel\Ai\Responses\Data\Meta;
 use Laravel\Ai\Responses\Data\Step;
 use Laravel\Ai\Responses\Data\TextUsage;
 use Laravel\Ai\Responses\Data\ToolResult;
+use Laravel\Ai\Responses\TextResponse;
 use Throwable;
 
 class RunContext
@@ -66,7 +67,7 @@ class RunContext
             $last?->text ?? '',
             collect($this->steps)->reduce(fn (TextUsage $total, Step $step): TextUsage => $total->add($step->usage), new TextUsage),
             $last?->meta ?? new Meta($this->provider->name(), $this->model),
-        ), fn (AgentResponse $response) => $response->withSteps(collect($this->steps)));
+        ), fn (AgentResponse $response): TextResponse => $response->withSteps(collect($this->steps)));
     }
 
     /**
@@ -87,7 +88,7 @@ class RunContext
      */
     public function stepCompleted(?StepContext $step, StepResponse $response, float $time, ?string $model = null): void
     {
-        if ($step === null) {
+        if (! $step instanceof StepContext) {
             return;
         }
 
@@ -102,7 +103,7 @@ class RunContext
      */
     public function stepFailed(?StepContext $step, Throwable $exception, float $time, ?string $model = null): void
     {
-        if ($step === null) {
+        if (! $step instanceof StepContext) {
             return;
         }
 

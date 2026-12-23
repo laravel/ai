@@ -21,7 +21,7 @@ use Tests\Fixtures\Agents\ConversationalAgent;
 use Tests\Fixtures\Agents\RememberingApprovableAgent;
 use Tests\Fixtures\Tools\ApprovableNumberGenerator;
 
-test('an approval mismatch renders as a 409 carrying the pending approvals', function () {
+test('an approval mismatch renders as a 409 carrying the pending approvals', function (): void {
     $exception = new ApprovalMismatchException('Approval decisions do not match the pending tool calls.', collect([
         new PendingApproval('call-1', 'DeleteFile', ['path' => 'config/app.php'], 'Deletes a tracked project file'),
     ]));
@@ -40,7 +40,7 @@ test('an approval mismatch renders as a 409 carrying the pending approvals', fun
         ]);
 });
 
-test('decision maps normalize booleans, blank reasons, and blanket helpers', function () {
+test('decision maps normalize booleans, blank reasons, and blanket helpers', function (): void {
     $approval = Decision::normalize([
         'call-1' => true,
         'call-2' => false,
@@ -62,7 +62,7 @@ test('decision maps normalize booleans, blank reasons, and blanket helpers', fun
         ->and($rejectAll->get('*')->result)->toBeNull();
 });
 
-test('decision maps may approve or reject every remaining tool call', function () {
+test('decision maps may approve or reject every remaining tool call', function (): void {
     $approved = Decisions::from(['call-1' => false])->approveRemaining();
     $rejected = Decisions::from(['call-1' => true])->rejectRemaining('Not now');
 
@@ -73,18 +73,18 @@ test('decision maps may approve or reject every remaining tool call', function (
         ->and($rejected->get('*')->result)->toBe('Not now');
 });
 
-test('invalid decision maps are rejected', function () {
-    expect(fn () => Decision::normalize(['*' => Decision::edit(['path' => '/tmp/file'])]))
+test('invalid decision maps are rejected', function (): void {
+    expect(fn (): array => Decision::normalize(['*' => Decision::edit(['path' => '/tmp/file'])]))
         ->toThrow(InvalidArgumentException::class, 'The wildcard decision may only approve or reject.')
-        ->and(fn () => Decision::normalize(['call-1' => 'approve']))
+        ->and(fn (): array => Decision::normalize(['call-1' => 'approve']))
         ->toThrow(InvalidArgumentException::class, 'Tool approval decisions must be Decision instances or booleans.')
-        ->and(fn () => Decision::normalize(['call-1' => ['call-1' => false]]))
+        ->and(fn (): array => Decision::normalize(['call-1' => ['call-1' => false]]))
         ->toThrow(InvalidArgumentException::class, 'Tool approval decisions must be Decision instances or booleans.')
-        ->and(fn () => (new RememberingApprovableAgent)->forUser((object) ['id' => 1])->prompt(Decisions::from([])))
+        ->and(fn (): AgentResponse => (new RememberingApprovableAgent)->forUser((object) ['id' => 1])->prompt(Decisions::from([])))
         ->toThrow(InvalidArgumentException::class, 'Tool approval decisions may not be empty.');
 });
 
-test('a paused response exposes everything a controller needs to build its own approval envelope', function () {
+test('a paused response exposes everything a controller needs to build its own approval envelope', function (): void {
     $pending = new PendingApproval('call-1', 'DeleteFile', ['path' => 'config/app.php'], 'Deletes a file');
 
     $paused = AgentResponse::fakeWithPendingApprovals([$pending])->withinConversation('conversation-1');
@@ -94,7 +94,7 @@ test('a paused response exposes everything a controller needs to build its own a
         ->and($paused->pendingApprovals->toArray())->toBe([$pending->toArray()]);
 });
 
-test('non-paused responses render without the approval envelope', function () {
+test('non-paused responses render without the approval envelope', function (): void {
     $complete = (new AgentResponse('invocation-1', 'Done', new TextUsage, new Meta))->withinConversation('conversation-1');
     $structured = new StructuredAgentResponse('invocation-1', ['number' => 72019], '72019', new TextUsage, new Meta);
 
@@ -107,7 +107,7 @@ test('non-paused responses render without the approval envelope', function () {
         ->and($structured->toArray())->toBe(['number' => 72019]);
 });
 
-test('approval overrides take precedence over the tool default', function () {
+test('approval overrides take precedence over the tool default', function (): void {
     $tool = new ApprovableNumberGenerator;
 
     expect($tool->shouldRequestApproval(new ToolRequest([])))->not->toBeNull()
@@ -116,7 +116,7 @@ test('approval overrides take precedence over the tool default', function () {
         ->and($tool->requireApproval('Dangerous')->shouldRequestApproval(new ToolRequest([]))->reason)->toBe('Dangerous');
 });
 
-test('a paused prompt dispatches the tool approval requested event with its conversation', function () {
+test('a paused prompt dispatches the tool approval requested event with its conversation', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     Event::fake([ToolApprovalRequested::class]);
@@ -142,15 +142,13 @@ test('a paused prompt dispatches the tool approval requested event with its conv
         ->forUser((object) ['id' => 1])
         ->prompt('Generate a number', provider: 'anthropic');
 
-    Event::assertDispatched(ToolApprovalRequested::class, function (ToolApprovalRequested $event) use ($paused) {
-        return $event->pendingApprovals->count() === 1
-            && $event->pendingApprovals[0]->id === 'toolu_1'
-            && $event->conversationId === $paused->conversationId
-            && $event->conversationId !== null;
-    });
+    Event::assertDispatched(ToolApprovalRequested::class, fn (ToolApprovalRequested $event): bool => $event->pendingApprovals->count() === 1
+        && $event->pendingApprovals[0]->id === 'toolu_1'
+        && $event->conversationId === $paused->conversationId
+        && $event->conversationId !== null);
 });
 
-test('a paused stream dispatches the tool approval requested event', function () {
+test('a paused stream dispatches the tool approval requested event', function (): void {
     Event::fake([ToolApprovalRequested::class]);
 
     ConversationalAgent::fake([
@@ -161,45 +159,35 @@ test('a paused stream dispatches the tool approval requested event', function ()
 
     $response = (new ConversationalAgent)->stream('Delete config/app.php');
 
-    $response->each(fn () => true);
+    $response->each(fn (): true => true);
 
-    Event::assertDispatched(ToolApprovalRequested::class, function (ToolApprovalRequested $event) {
-        return $event->pendingApprovals->count() === 1
-            && $event->pendingApprovals[0]->id === 'call-1';
-    });
+    Event::assertDispatched(ToolApprovalRequested::class, fn (ToolApprovalRequested $event): bool => $event->pendingApprovals->count() === 1
+        && $event->pendingApprovals[0]->id === 'call-1');
 });
 
-test('approval resumes flow through queue and broadcast delivery styles', function () {
+test('approval resumes flow through queue and broadcast delivery styles', function (): void {
     ConversationalAgent::fake();
 
     (new ConversationalAgent)->queue(Decisions::from(['call-1' => true]));
 
-    ConversationalAgent::assertQueued(function ($prompt) {
-        return $prompt->approvalDecisions?->get('call-1')?->isApproved() === true;
-    });
+    ConversationalAgent::assertQueued(fn ($prompt): bool => $prompt->approvalDecisions?->get('call-1')?->isApproved() === true);
 
     (new ConversationalAgent)
         ->broadcast(Decisions::from(['call-1' => true]), new Channel('approvals'))
-        ->each(fn () => true);
+        ->each(fn (): true => true);
 
-    ConversationalAgent::assertPrompted(function ($prompt) {
-        return $prompt->approvalDecisions?->get('call-1')?->isApproved() === true;
-    });
+    ConversationalAgent::assertPrompted(fn ($prompt): bool => $prompt->approvalDecisions?->get('call-1')?->isApproved() === true);
 
     (new ConversationalAgent)->broadcastOnQueue(Decisions::from(['call-1' => true]), new Channel('approvals'));
 
-    ConversationalAgent::assertQueued(function ($prompt) {
-        return $prompt->approvalDecisions?->get('call-1')?->isApproved() === true;
-    });
+    ConversationalAgent::assertQueued(fn ($prompt): bool => $prompt->approvalDecisions?->get('call-1')?->isApproved() === true);
 
     (new ConversationalAgent)->queue(Decision::approveAll());
 
-    ConversationalAgent::assertQueued(function ($prompt) {
-        return $prompt->approvalDecisions?->get('*')?->isApproved() === true;
-    });
+    ConversationalAgent::assertQueued(fn ($prompt): bool => $prompt->approvalDecisions?->get('*')?->isApproved() === true);
 });
 
-test('a run that only pauses does not dispatch the tool approval resolved event', function () {
+test('a run that only pauses does not dispatch the tool approval resolved event', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     Event::fake([ToolApprovalResolved::class]);
@@ -226,7 +214,7 @@ test('a run that only pauses does not dispatch the tool approval resolved event'
     Event::assertNotDispatched(ToolApprovalResolved::class);
 });
 
-test('a mixed resume dispatches the tool approval resolved event with approved and denied results', function () {
+test('a mixed resume dispatches the tool approval resolved event with approved and denied results', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     Event::fake([ToolApprovalResolved::class]);
@@ -261,17 +249,15 @@ test('a mixed resume dispatches the tool approval resolved event with approved a
         ->continue($paused->conversationId, $user)
         ->prompt(Decisions::from(['toolu_1' => true, 'toolu_2' => false]), provider: 'anthropic');
 
-    Event::assertDispatched(ToolApprovalResolved::class, function (ToolApprovalResolved $event) {
-        return $event->toolResults->count() === 2
-            && $event->toolResults[0]->id === 'toolu_1'
-            && $event->toolResults[0]->denied === false
-            && $event->toolResults[1]->id === 'toolu_2'
-            && $event->toolResults[1]->denied === true
-            && $event->conversationId !== null;
-    });
+    Event::assertDispatched(ToolApprovalResolved::class, fn (ToolApprovalResolved $event): bool => $event->toolResults->count() === 2
+        && $event->toolResults[0]->id === 'toolu_1'
+        && $event->toolResults[0]->denied === false
+        && $event->toolResults[1]->id === 'toolu_2'
+        && $event->toolResults[1]->denied === true
+        && $event->conversationId !== null);
 });
 
-test('an approved streamed resume dispatches the tool approval resolved event', function () {
+test('an approved streamed resume dispatches the tool approval resolved event', function (): void {
     Config::set('ai.conversations.generate_title', false);
 
     Event::fake([ToolApprovalResolved::class]);
@@ -293,7 +279,7 @@ test('an approved streamed resume dispatches the tool approval resolved event', 
                 'usage' => ['input_tokens' => 10, 'output_tokens' => 5],
             ]),
             Http::response(
-                implode("\n\n", array_map(fn (array $event) => 'data: '.json_encode($event), [
+                implode("\n\n", array_map(fn (array $event): string => 'data: '.json_encode($event), [
                     ['type' => 'message_start', 'message' => ['id' => 'msg_2', 'model' => 'claude-sonnet-4-6', 'role' => 'assistant', 'content' => [], 'usage' => ['input_tokens' => 10, 'output_tokens' => 0]]],
                     ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'text', 'text' => '']],
                     ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'text_delta', 'text' => 'The number is 72019.']],
@@ -314,11 +300,9 @@ test('an approved streamed resume dispatches the tool approval resolved event', 
         ->continue($paused->conversationId, $user)
         ->stream(Decisions::from(['toolu_1' => true]), provider: 'anthropic');
 
-    $response->each(fn () => true);
+    $response->each(fn (): true => true);
 
-    Event::assertDispatched(ToolApprovalResolved::class, function (ToolApprovalResolved $event) {
-        return $event->toolResults->count() === 1
-            && $event->toolResults[0]->id === 'toolu_1'
-            && $event->toolResults[0]->denied === false;
-    });
+    Event::assertDispatched(ToolApprovalResolved::class, fn (ToolApprovalResolved $event): bool => $event->toolResults->count() === 1
+        && $event->toolResults[0]->id === 'toolu_1'
+        && $event->toolResults[0]->denied === false);
 });

@@ -44,6 +44,7 @@ use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Responses\Data\ToolResult as ToolResultData;
 use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Ai\Responses\StructuredAgentResponse;
+use Laravel\Ai\Responses\TextResponse;
 use Laravel\Ai\Streaming\Events\Error;
 use Laravel\Ai\Streaming\Events\StreamEnd;
 use Laravel\Ai\Streaming\Events\StreamEvent;
@@ -80,7 +81,6 @@ test('it pauses gated tool calls without executing them while running ungated ca
         [$gated, $ungated],
         null,
         new TextGenerationOptions(maxSteps: 2),
-        null,
     );
 
     expect($gated->calls)->toBe(0)
@@ -143,7 +143,7 @@ test('mismatched or stale approval decisions are rejected', function (): void {
     $pendingCall = new ToolCall('call-1', TextGenerationLoopApprovableTool::class, ['value' => 'pending'], 'call-1');
 
     // A decision naming an id that is not pending does not match.
-    expect(fn () => (new TextGenerationLoop(new TextGenerationLoopFakeGateway))->generate(
+    expect(fn (): TextResponse => (new TextGenerationLoop(new TextGenerationLoopFakeGateway))->generate(
         textGenerationLoopProvider(),
         'model',
         null,
@@ -158,7 +158,7 @@ test('mismatched or stale approval decisions are rejected', function (): void {
     $settledCall = new ToolCall('call-1', TextGenerationLoopApprovableTool::class, ['value' => 'approved'], 'call-1');
 
     // An approval arriving after the gated call already has a result is stale.
-    expect(fn () => (new TextGenerationLoop(new TextGenerationLoopFakeGateway))->generate(
+    expect(fn (): TextResponse => (new TextGenerationLoop(new TextGenerationLoopFakeGateway))->generate(
         textGenerationLoopProvider(),
         'model',
         null,
@@ -195,7 +195,6 @@ test('it emits streamed approval requests without executing gated tools', functi
         [$tool],
         null,
         new TextGenerationOptions(maxSteps: 2),
-        null,
     ));
 
     $approvalEvents = collect($events)->whereInstanceOf(ToolApprovalRequest::class);
@@ -362,7 +361,6 @@ test('a gated tool with approval disabled executes without pausing', function ()
         [$tool],
         null,
         new TextGenerationOptions(maxSteps: 2),
-        null,
     );
 
     expect($tool->calls)->toBe(1)
@@ -388,7 +386,7 @@ test('a bare rejection beside an approved call records the executed result and s
         new TextGenerationOptions(maxSteps: 2),
         null,
         ['call-1' => Decision::approve(), 'call-2' => Decision::reject()],
-        function (array $toolResults) use (&$recorded) {
+        function (array $toolResults) use (&$recorded): void {
             $recorded = $toolResults;
         },
     );
@@ -426,8 +424,8 @@ test('a streamed bare rejection stops the loop even beside an approved call', fu
     expect($tool->calls)->toBe(1)
         ->and($gateway->streamCalls)->toBe(0)
         ->and($toolResults)->toHaveCount(2)
-        ->and($toolResults->firstWhere(fn ($event) => $event->toolResult->id === 'call-1')->successful)->toBeTrue()
-        ->and($toolResults->firstWhere(fn ($event) => $event->toolResult->id === 'call-2')->denied)->toBeTrue()
+        ->and($toolResults->firstWhere(fn ($event): bool => $event->toolResult->id === 'call-1')->successful)->toBeTrue()
+        ->and($toolResults->firstWhere(fn ($event): bool => $event->toolResult->id === 'call-2')->denied)->toBeTrue()
         ->and(collect($events)->whereInstanceOf(StreamEnd::class))->toHaveCount(1);
 });
 
@@ -534,7 +532,6 @@ test('a plain generation settles abandoned pauses before calling the model, each
         [$tool],
         null,
         new TextGenerationOptions(maxSteps: 2),
-        null,
     );
 
     $settled = $gateway->messages[0];
@@ -588,7 +585,7 @@ test('a default decision does not excuse decisions for unknown tool calls', func
     $tool = new TextGenerationLoopApprovableTool;
     $toolCall = new ToolCall('call-1', TextGenerationLoopApprovableTool::class, ['value' => 'pending'], 'call-1');
 
-    expect(fn () => (new TextGenerationLoop(new TextGenerationLoopFakeGateway))->generate(
+    expect(fn (): TextResponse => (new TextGenerationLoop(new TextGenerationLoopFakeGateway))->generate(
         textGenerationLoopProvider(),
         'model',
         null,
@@ -655,7 +652,6 @@ test('it does not execute tool calls on the final generation step', function ():
         [$tool],
         null,
         new TextGenerationOptions(maxSteps: 1),
-        null,
     );
 
     expect($tool->calls)->toBe(0)
@@ -683,7 +679,6 @@ test('it preserves the exhausted result for unknown tools without the repair att
         [new TextGenerationLoopCountingTool],
         null,
         new TextGenerationOptions(maxSteps: 1),
-        null,
     );
 
     expect($gateway->generateCalls)->toBe(1)
@@ -715,7 +710,6 @@ test('it holds stream end until the streamed tool loop is complete', function ()
         [$tool],
         null,
         new TextGenerationOptions(maxSteps: 2),
-        null,
     ));
 
     $streamEnds = collect($events)->whereInstanceOf(StreamEnd::class);
@@ -748,7 +742,6 @@ test('it does not execute streamed tool calls on the final step', function (): v
         [$tool],
         null,
         new TextGenerationOptions(maxSteps: 1),
-        null,
     ));
 
     expect($tool->calls)->toBe(0)
@@ -778,7 +771,6 @@ test('it clamps non-positive maxSteps to at least one turn', function (int $maxS
         [],
         null,
         new TextGenerationOptions(maxSteps: $maxSteps),
-        null,
     );
 
     expect($gateway->generateCalls)->toBe(1)
@@ -811,7 +803,6 @@ test('it accumulates streamed usage across multi-step turns', function (): void 
         [$tool],
         null,
         new TextGenerationOptions(maxSteps: 2),
-        null,
     ));
 
     $streamEnd = collect($events)->whereInstanceOf(StreamEnd::class)->first();
@@ -834,7 +825,7 @@ test('it throws when generation tool calls do not match local tools', function (
         ),
     ]);
 
-    expect(fn () => (new TextGenerationLoop($gateway))->generate(
+    expect(fn (): TextResponse => (new TextGenerationLoop($gateway))->generate(
         textGenerationLoopProvider(),
         'model',
         null,
@@ -842,7 +833,6 @@ test('it throws when generation tool calls do not match local tools', function (
         [],
         null,
         new TextGenerationOptions(agent: new TextGenerationLoopAgent),
-        null,
     ))->toThrow(NoSuchToolException::class, "Model tried to call unavailable tool 'MissingTool'.");
 });
 
@@ -855,16 +845,13 @@ test('it throws when streaming tool calls do not match local tools', function ()
         ),
     ]);
 
-    expect(fn () => iterator_to_array((new TextGenerationLoop($gateway))->stream(
+    expect(fn (): array => iterator_to_array((new TextGenerationLoop($gateway))->stream(
         'invocation-1',
         textGenerationLoopProvider(),
         'model',
         null,
         [],
         [],
-        null,
-        null,
-        null,
     )))->toThrow(NoSuchToolException::class);
 });
 
@@ -885,7 +872,6 @@ test('it repairs missing generation tool calls for agents with the repair attrib
         [$tool, new WebSearch],
         null,
         new TextGenerationOptions(maxSteps: 2, agent: new TextGenerationLoopRepairingAgent),
-        null,
     );
 
     expect($gateway->generateCalls)->toBe(2)
@@ -911,7 +897,6 @@ test('it budgets an implicit step for a repaired tool call', function (): void {
         [$tool],
         null,
         new TextGenerationOptions(agent: new TextGenerationLoopRepairingAgent),
-        null,
     );
 
     expect($gateway->generateCalls)->toBe(3)
@@ -939,7 +924,6 @@ test('it executes local tools when provider-hosted tools are also registered', f
         [new WebSearch, $tool],
         null,
         new TextGenerationOptions(maxSteps: 2),
-        null,
     );
 
     expect($tool->calls)->toBe(1)
@@ -975,7 +959,6 @@ test('it repairs missing streamed tool calls for agents with the repair attribut
         [$tool],
         null,
         new TextGenerationOptions(agent: new TextGenerationLoopRepairingAgent),
-        null,
     ));
 
     $toolResults = collect($events)->whereInstanceOf(ToolResultEvent::class)->values();
@@ -1004,7 +987,6 @@ test('it reports no available tools while repairing missing tool calls', functio
         [],
         null,
         new TextGenerationOptions(maxSteps: 2, agent: new TextGenerationLoopRepairingAgent),
-        null,
     );
 
     expect($response->toolResults[0]->result)->toBe("Tool 'MissingTool' does not exist. Available tools: none.");
@@ -1013,7 +995,7 @@ test('it reports no available tools while repairing missing tool calls', functio
 test('it throws when an approved tool is unavailable despite the repair attribute', function (): void {
     $toolCall = new ToolCall('call-1', 'MissingTool', [], 'call-1');
 
-    expect(fn () => (new TextGenerationLoop(new TextGenerationLoopFakeGateway))->generate(
+    expect(fn (): TextResponse => (new TextGenerationLoop(new TextGenerationLoopFakeGateway))->generate(
         textGenerationLoopProvider(),
         'model',
         null,
@@ -1038,9 +1020,6 @@ test('it throws when a turn completes without a step response', function (): voi
         null,
         [],
         [],
-        null,
-        null,
-        null,
     )))->toThrow(StreamErrorException::class, 'The provider ended the stream without completing the step.');
 });
 
@@ -1062,14 +1041,11 @@ test('it yields the error and then throws it when a turn errors without a stream
             null,
             [],
             [],
-            null,
-            null,
-            null,
         ) as $event) {
             $events[] = $event;
         }
-    } catch (StreamErrorException $exception) {
-        $thrown = $exception;
+    } catch (StreamErrorException $streamErrorException) {
+        $thrown = $streamErrorException;
     }
 
     // The consumer still sees the provider's own error event before the step fails...
@@ -1092,9 +1068,6 @@ test('it sends the deferred tools as regular tools when the provider does not su
         null,
         [],
         [$regular, new ToolSearch(tools: [$deferred])],
-        null,
-        null,
-        null,
     );
 
     expect($gateway->tools)->toBe([[$regular, $deferred]]);
@@ -1117,9 +1090,6 @@ test('it sends the deferred tools as regular tools on a streamed generation when
         null,
         [],
         [$regular, new ToolSearch(tools: [$deferred])],
-        null,
-        null,
-        null,
     ));
 
     expect($gateway->tools)->toBe([[$regular, $deferred]]);
@@ -1142,9 +1112,6 @@ test('it drops provider tools the provider does not support before calling the g
         null,
         [],
         [$regular, new WebFetch, $webSearch, new CodeExecution],
-        null,
-        null,
-        null,
     );
 
     expect($gateway->tools)->toBe([[$regular, $webSearch]]);
@@ -1160,15 +1127,12 @@ test('it rejects more than one tool search wrapper on a supporting provider', fu
         new ToolSearch(tools: [new TextGenerationLoopCountingTool]),
     ];
 
-    expect(fn () => (new TextGenerationLoop($gateway))->generate(
+    expect(fn (): TextResponse => (new TextGenerationLoop($gateway))->generate(
         textGenerationLoopToolSearchProvider(),
         'model',
         null,
         [],
         $tools,
-        null,
-        null,
-        null,
     ))->toThrow(LogicException::class, 'single tool search wrapper');
 
     expect($gateway->generateCalls)->toBe(0);
@@ -1185,9 +1149,6 @@ test('it allows a single tool search wrapper on a supporting provider', function
         null,
         [],
         [new TextGenerationLoopCountingTool, new ToolSearch(tools: [new TextGenerationLoopCountingTool])],
-        null,
-        null,
-        null,
     );
 
     expect($gateway->generateCalls)->toBe(1)
@@ -1413,7 +1374,6 @@ test('a gated tool call on the final step pauses instead of being exhausted', fu
         [$gated, $ungated],
         null,
         new TextGenerationOptions(maxSteps: 1),
-        null,
     );
 
     expect($gated->calls)->toBe(0)
@@ -1601,7 +1561,6 @@ test('a sub-agent runs synchronously through the non-streaming loop', function (
         [new AgentTool($agent)],
         null,
         new TextGenerationOptions(maxSteps: 2),
-        null,
     );
 
     expect($response->text)->toBe('done')
