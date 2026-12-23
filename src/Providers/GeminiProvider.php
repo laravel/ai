@@ -72,7 +72,7 @@ class GeminiProvider extends Provider implements AudioProvider, ClassificationPr
             ? (string) $value
             : '"'.str_replace(['\\', '"'], ['\\\\', '\\"'], (string) $value).'"';
 
-        return (new Collection($filters))->map(function (array $filter) use ($formatValue): string {
+        return (new Collection($filters))->map(function ($filter) use ($formatValue): string {
             if (! preg_match('/^[A-Za-z_][A-Za-z0-9_.]*$/D', $filter['key'])) {
                 throw new InvalidArgumentException("Invalid metadata filter key [{$filter['key']}].");
             }

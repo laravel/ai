@@ -51,6 +51,19 @@ class ConversationMessage extends Model
     protected $appends = ['tool_calls', 'tool_results', 'provider_tool_calls'];
 
     /**
+     * The attributes that should be cast.
+     *
+     * @var array<string, string>
+     */
+    protected $casts = [
+        'attachments' => 'array',
+        'steps' => 'array',
+        'usage' => 'array',
+        'meta' => 'array',
+        'status' => MessageStatus::class,
+    ];
+
+    /**
      * The tool calls made across every step of the turn, in step order.
      */
     protected function toolCalls(): Attribute
@@ -103,21 +116,5 @@ class ConversationMessage extends Model
     public function getConnectionName(): ?string
     {
         return config('ai.conversations.connection');
-    }
-
-    /**
-     * The attributes that should be cast.
-     *
-     * @return array<string, string>
-     */
-    protected function casts(): array
-    {
-        return [
-            'attachments' => 'array',
-            'steps' => 'array',
-            'usage' => 'array',
-            'meta' => 'array',
-            'status' => MessageStatus::class,
-        ];
     }
 }

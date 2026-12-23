@@ -10,6 +10,7 @@ use Rector\DeadCode\Rector\If_\ReduceAlwaysFalseIfOrRector;
 use Rector\Php80\Rector\Class_\ClassPropertyAssignToConstructorPromotionRector;
 use Rector\Php81\Rector\Property\ReadOnlyPropertyRector;
 use Rector\TypeDeclaration\Rector\ArrowFunction\AddArrowFunctionReturnTypeRector;
+use Rector\TypeDeclaration\Rector\ClassMethod\StrictArrayParamDimFetchRector;
 use Rector\TypeDeclaration\Rector\FuncCall\AddArrayFunctionClosureParamTypeRector;
 use Rector\TypeDeclaration\Rector\FunctionLike\AddClosureParamTypeForArrayMapRector;
 use Rector\TypeDeclaration\Rector\FunctionLike\AddClosureParamTypeForArrayReduceRector;
@@ -17,6 +18,7 @@ use Rector\TypeDeclaration\Rector\StmtsAwareInterface\SafeDeclareStrictTypesRect
 use RectorLaravel\Rector\Class_\AppendsPropertyToAppendsAttributeRector;
 use RectorLaravel\Rector\Class_\DescriptionPropertyToDescriptionAttributeRector;
 use RectorLaravel\Rector\Class_\EmptyGuardedPropertyToUnguardedAttributeRector;
+use RectorLaravel\Rector\Class_\ModelCastsPropertyToCastsMethodRector;
 use RectorLaravel\Rector\Class_\SignaturePropertyToSignatureAttributeRector;
 use RectorLaravel\Rector\Class_\TablePropertyToTableAttributeRector;
 use RectorLaravel\Rector\Class_\WithoutIncrementingPropertyToWithoutIncrementingAttributeRector;
@@ -52,6 +54,10 @@ return RectorConfig::configure()
         ReduceAlwaysFalseIfOrRector::class,
         // property_exists() is not isset(): it ignores magic properties.
         IssetOnPropertyObjectToPropertyExistsRector::class,
+        // Moving $casts into casts() changes how subclasses that redeclare $casts merge them.
+        ModelCastsPropertyToCastsMethodRector::class,
+        // Narrows closure parameters to array, so ArrayAccess values now throw a TypeError.
+        StrictArrayParamDimFetchRector::class,
         // Types a Pest toThrow() callback as Pest\Mixins\Expectation, but Pest returns Pest\Expectation.
         AddArrowFunctionReturnTypeRector::class => [__DIR__.'/tests/Unit/Gateway/InvokesToolsTest.php'],
     ])
