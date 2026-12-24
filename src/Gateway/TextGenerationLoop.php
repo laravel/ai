@@ -32,6 +32,7 @@ use Laravel\Ai\Exceptions\InvalidToolInputException;
 use Laravel\Ai\Exceptions\NoSuchToolException;
 use Laravel\Ai\Exceptions\StreamErrorException;
 use Laravel\Ai\Exceptions\ToolExecutionException;
+use Laravel\Ai\Gateway\Concerns\DecodesStructuredOutput;
 use Laravel\Ai\Gateway\Concerns\HandlesToolApprovals;
 use Laravel\Ai\Gateway\Concerns\InvokesTools;
 use Laravel\Ai\Messages\AssistantMessage;
@@ -76,6 +77,7 @@ use Throwable;
 
 class TextGenerationLoop
 {
+    use DecodesStructuredOutput;
     use HandlesToolApprovals;
     use InvokesTools;
     use JoinsReasoning;
@@ -266,6 +268,7 @@ class TextGenerationLoop
         $previous = null;
         $accumulatedUsage = new TextUsage;
         $finalReason = null;
+        $result = null;
 
         if ($approval !== null) {
             $resumption = $this->resumeFromApproval($approval, $messages, $tools, $validatedApproval, $context);
@@ -293,6 +296,7 @@ class TextGenerationLoop
                     FinishReason::Stop->value,
                     $accumulatedUsage,
                     time(),
+                    structured: filled($schema) ? [] : null,
                 ))->withInvocationId($invocationId);
 
                 return;
@@ -457,6 +461,7 @@ class TextGenerationLoop
             $accumulatedUsage,
             time(),
             $steps,
+            filled($schema) ? $result->structured ?? $this->decodeStructuredOutput($result?->text) : null,
         ))->withInvocationId($invocationId);
     }
 

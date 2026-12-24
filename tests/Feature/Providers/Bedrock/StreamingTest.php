@@ -2,6 +2,7 @@
 
 use Aws\MockHandler;
 use Aws\Result;
+use Illuminate\JsonSchema\JsonSchemaTypeFactory;
 use Laravel\Ai\Exceptions\StreamErrorException;
 use Laravel\Ai\Gateway\TextGenerationLoop;
 use Laravel\Ai\Streaming\Events\ReasoningDelta;
@@ -410,3 +411,26 @@ test('streaming without a message stop throws', function (): void {
 
     iterator_to_array((new TextGenerationLoop($this->gatewayWithClient($client)))->stream('inv-1', $this->bedrockProvider(), 'anthropic.claude-opus-4-7-v1:0', null));
 })->throws(StreamErrorException::class, 'The provider ended the stream without completing the step.');
+
+test('the synthetic structured output tool streams as text', function (): void {
+    $client = $this->fakeBedrockStream([
+        $this->contentBlockStart(0, ['toolUse' => ['toolUseId' => 's1', 'name' => 'structured_output']]),
+        $this->contentBlockDelta(0, ['toolUse' => ['input' => '{"symbol":']]),
+        $this->contentBlockDelta(0, ['toolUse' => ['input' => '"Fe"}']]),
+        $this->contentBlockStop(0),
+        $this->messageStop('tool_use'),
+    ]);
+
+    $events = iterator_to_array((new TextGenerationLoop($this->gatewayWithClient($client)))->stream(
+        'inv-1',
+        $this->bedrockProvider(),
+        'anthropic.claude-opus-4-7-v1:0',
+        null,
+        schema: ['symbol' => (new JsonSchemaTypeFactory)->string()],
+    ));
+
+    expect(array_map(class_basename(...), $events))->toBe(['StreamStart', 'TextStart', 'TextDelta', 'TextDelta', 'TextEnd', 'StreamEnd'])
+        ->and($events[2]->delta.$events[3]->delta)->toBe('{"symbol":"Fe"}')
+        ->and($events[5]->structured)->toBe(['symbol' => 'Fe'])
+        ->and($events[5]->steps->last()->text)->toBe('{"symbol":"Fe"}');
+});
