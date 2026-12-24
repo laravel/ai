@@ -47,7 +47,7 @@ class McpTool implements Approvable, Tool
      */
     public function name(): string
     {
-        return self::NAME_PREFIX.$this->tool->name;
+        return self::NAME_PREFIX.preg_replace('/[^a-zA-Z0-9_-]/', '_', $this->tool->name);
     }
 
     /**
