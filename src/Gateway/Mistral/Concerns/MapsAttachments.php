@@ -4,7 +4,6 @@ namespace Laravel\Ai\Gateway\Mistral\Concerns;
 
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use Laravel\Ai\Contracts\Files\StorableFile;
 use Laravel\Ai\Files\Base64Image;
@@ -47,9 +46,7 @@ trait MapsAttachments
                 ],
                 $attachment instanceof StoredImage => [
                     'type' => 'image_url',
-                    'image_url' => ['url' => 'data:'.($attachment->mimeType() ?? 'image/png').';base64,'.base64_encode(
-                        (string) Storage::disk($attachment->disk)->get($attachment->path)
-                    )],
+                    'image_url' => ['url' => 'data:'.($attachment->mimeType() ?? 'image/png').';base64,'.base64_encode($attachment->content())],
                 ],
                 $attachment instanceof UploadedFile && $this->isImage($attachment) => [
                     'type' => 'image_url',

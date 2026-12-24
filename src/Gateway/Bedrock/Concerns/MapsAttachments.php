@@ -4,7 +4,6 @@ namespace Laravel\Ai\Gateway\Bedrock\Concerns;
 
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use Laravel\Ai\Files\Base64Document;
 use Laravel\Ai\Files\Base64Image;
@@ -37,7 +36,7 @@ trait MapsAttachments
             $attachment instanceof LocalImage => $this->buildImageBlock($attachment, file_get_contents($attachment->path)),
             $attachment instanceof StoredImage => $this->buildImageBlock(
                 $attachment,
-                Storage::disk($attachment->disk)->get($attachment->path),
+                $attachment->content(),
             ),
             $attachment instanceof RemoteDocument,
             $attachment instanceof RemoteImage => throw new InvalidArgumentException(

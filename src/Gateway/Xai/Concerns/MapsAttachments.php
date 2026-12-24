@@ -4,7 +4,6 @@ namespace Laravel\Ai\Gateway\Xai\Concerns;
 
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use Laravel\Ai\Files\Base64Document;
 use Laravel\Ai\Files\Base64Image;
@@ -49,9 +48,7 @@ trait MapsAttachments
                 ],
                 $attachment instanceof StoredImage => [
                     'type' => 'input_image',
-                    'image_url' => 'data:'.($attachment->mimeType() ?? 'image/png').';base64,'.base64_encode(
-                        (string) Storage::disk($attachment->disk)->get($attachment->path)
-                    ),
+                    'image_url' => 'data:'.($attachment->mimeType() ?? 'image/png').';base64,'.base64_encode($attachment->content()),
                 ],
                 $attachment instanceof ProviderDocument => array_filter([
                     'type' => 'input_file',
@@ -75,9 +72,7 @@ trait MapsAttachments
                 ]),
                 $attachment instanceof StoredDocument => [
                     'type' => 'input_file',
-                    'file_data' => 'data:'.($attachment->mimeType() ?? 'application/octet-stream').';base64,'.base64_encode(
-                        (string) Storage::disk($attachment->disk)->get($attachment->path)
-                    ),
+                    'file_data' => 'data:'.($attachment->mimeType() ?? 'application/octet-stream').';base64,'.base64_encode($attachment->content()),
                     'filename' => $attachment->name(),
                 ],
                 $attachment instanceof UploadedFile && $this->isImage($attachment) => [

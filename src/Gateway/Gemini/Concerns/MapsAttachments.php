@@ -4,7 +4,6 @@ namespace Laravel\Ai\Gateway\Gemini\Concerns;
 
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use Laravel\Ai\Files\Base64Audio;
 use Laravel\Ai\Files\Base64Document;
@@ -70,9 +69,7 @@ trait MapsAttachments
             $attachment instanceof StoredImage => [
                 'type' => 'image',
                 'mime_type' => $attachment->mimeType() ?? 'image/png',
-                'data' => base64_encode(
-                    (string) Storage::disk($attachment->disk)->get($attachment->path)
-                ),
+                'data' => base64_encode($attachment->content()),
             ],
             $attachment instanceof ProviderDocument => [
                 'type' => 'document',
@@ -96,9 +93,7 @@ trait MapsAttachments
             $attachment instanceof StoredDocument => [
                 'type' => 'document',
                 'mime_type' => $attachment->mimeType() ?? 'application/octet-stream',
-                'data' => base64_encode(
-                    (string) Storage::disk($attachment->disk)->get($attachment->path)
-                ),
+                'data' => base64_encode($attachment->content()),
             ],
             $attachment instanceof Base64Audio => [
                 'type' => 'audio',
@@ -113,9 +108,7 @@ trait MapsAttachments
             $attachment instanceof StoredAudio => [
                 'type' => 'audio',
                 'mime_type' => $attachment->mimeType() ?? 'audio/mp3',
-                'data' => base64_encode(
-                    (string) Storage::disk($attachment->disk)->get($attachment->path)
-                ),
+                'data' => base64_encode($attachment->content()),
             ],
             $attachment instanceof RemoteAudio => [
                 'type' => 'audio',
@@ -135,9 +128,7 @@ trait MapsAttachments
             $attachment instanceof StoredVideo => [
                 'type' => 'video',
                 'mime_type' => $attachment->mimeType() ?? 'video/mp4',
-                'data' => base64_encode(
-                    (string) Storage::disk($attachment->disk)->get($attachment->path)
-                ),
+                'data' => base64_encode($attachment->content()),
             ],
             $attachment instanceof RemoteVideo => $this->isYouTubeUrl($attachment->url) ? array_filter([
                 'type' => 'video',
