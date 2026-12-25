@@ -199,7 +199,11 @@ trait HandlesTextStreaming
                         'arguments' => '',
                     ];
 
-                    yield from $this->toolInputStart($invocationId, $pendingToolCalls[$currentToolIndex]['id'], $pendingToolCalls[$currentToolIndex]['name']);
+                    if ($pendingToolCalls[$currentToolIndex]['name'] !== 'output_structured_data') {
+                        yield from $this->toolInputStart($invocationId, $pendingToolCalls[$currentToolIndex]['id'], $pendingToolCalls[$currentToolIndex]['name']);
+                    } else {
+                        $afterTool = true;
+                    }
                 } elseif ($blockType === 'server_tool_use') {
                     $currentServerToolInput = '';
 
@@ -295,7 +299,19 @@ trait HandlesTextStreaming
                     if ($currentBlockType === 'tool_use' && isset($pendingToolCalls[$currentToolIndex])) {
                         $pendingToolCalls[$currentToolIndex]['arguments'] .= $partial;
 
-                        yield from $this->toolInputDelta($invocationId, $pendingToolCalls[$currentToolIndex]['id'], $pendingToolCalls[$currentToolIndex]['name'], $partial);
+                        if ($pendingToolCalls[$currentToolIndex]['name'] !== 'output_structured_data') {
+                            yield from $this->toolInputDelta($invocationId, $pendingToolCalls[$currentToolIndex]['id'], $pendingToolCalls[$currentToolIndex]['name'], $partial);
+                        } elseif ($partial !== '') {
+                            $separator = $afterTool && $lastTextDelta !== '' ? $this->textSeparator($lastTextDelta, $partial) : '';
+                            $afterTool = false;
+                            $lastTextDelta = $partial;
+
+                            if (($event = $emitTextStart()) instanceof StreamEvent) {
+                                yield $event;
+                            }
+
+                            yield (new TextDelta($this->generateEventId(), $messageId, $separator.$partial, time()))->withInvocationId($invocationId);
+                        }
                     } elseif ($currentBlockType === 'server_tool_use') {
                         $currentServerToolInput .= $partial;
                     }
@@ -334,6 +350,13 @@ trait HandlesTextStreaming
 
                     if (isset($responseContent[$index])) {
                         $responseContent[$index]['input'] = $parsedArguments;
+                    }
+
+                    if ($call['name'] === 'output_structured_data') {
+                        $currentBlockType = '';
+                        $afterTool = true;
+
+                        continue;
                     }
 
                     $toolCallEvent = (new ToolCallEvent(

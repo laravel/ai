@@ -95,6 +95,7 @@ class XaiGateway implements Gateway, StepTextGateway
             $provider,
             $model,
             $response->getBody(),
+            filled($schema),
         );
     }
 
