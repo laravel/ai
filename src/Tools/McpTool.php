@@ -47,7 +47,14 @@ class McpTool implements Approvable, Tool
      */
     public function name(): string
     {
-        return self::NAME_PREFIX.preg_replace('/[^a-zA-Z0-9_-]/', '_', $this->tool->name);
+        $name = (string) preg_replace('/[^a-zA-Z0-9_-]/', '_', $this->tool->name);
+
+        if ($name === $this->tool->name) {
+            return self::NAME_PREFIX.$name;
+        }
+
+        // Replaced names can clash, so they keep a hash of the original and stay within the 64 characters providers allow...
+        return self::NAME_PREFIX.substr($name, 0, 45).'_'.substr(md5($this->tool->name), 0, 8);
     }
 
     /**
