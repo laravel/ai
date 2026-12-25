@@ -15,6 +15,7 @@ use Laravel\Ai\Contracts\Agent;
 use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Ai\Contracts\PaginatesConversations;
 use Laravel\Ai\Contracts\ResolvesPendingApprovals;
+use Laravel\Ai\Contracts\RetitlesConversations;
 use Laravel\Ai\Contracts\VerifiesConversationOwnership;
 use Laravel\Ai\Enums\MessageStatus;
 use Laravel\Ai\Exceptions\ApprovalMismatchException;
@@ -34,7 +35,7 @@ use Laravel\Ai\Responses\StructuredAgentResponse;
 use Laravel\Ai\Streaming\Events\TextDelta;
 use Throwable;
 
-class DatabaseConversationStore implements ConversationStore, PaginatesConversations, ResolvesPendingApprovals, VerifiesConversationOwnership
+class DatabaseConversationStore implements ConversationStore, PaginatesConversations, ResolvesPendingApprovals, RetitlesConversations, VerifiesConversationOwnership
 {
     /**
      * Create a new conversation store instance.
@@ -90,6 +91,16 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
         ]);
 
         return $conversationId;
+    }
+
+    /**
+     * Replace the title of the given conversation.
+     */
+    public function retitleConversation(string $conversationId, string $title): void
+    {
+        $this->table($this->conversationsTable())
+            ->where('id', $conversationId)
+            ->update(['title' => $title]);
     }
 
     /**

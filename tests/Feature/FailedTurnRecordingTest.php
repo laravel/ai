@@ -1,19 +1,25 @@
 <?php
 
+use GuzzleHttp\Promise\PromiseInterface;
+use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Ai\Enums\MessageStatus;
 use Laravel\Ai\Events\ToolFailed;
 use Laravel\Ai\Messages\AssistantMessage;
 use Laravel\Ai\Messages\ToolResultMessage;
 use Laravel\Ai\Responses\AgentResponse;
+use Laravel\Ai\Responses\StreamableAgentResponse;
 use Laravel\Ai\Storage\DatabaseConversationStore;
 use Tests\Fixtures\Agents\RememberingAssistantAgent;
 use Tests\Fixtures\Agents\RememberingFailingToolAgent;
+use Tests\Fixtures\Agents\RememberingStructuredApprovableAgent;
 use Tests\Fixtures\Agents\RememberingToolUsingAgent;
+use Tests\Fixtures\ConversationStores\DecoratedConversationStore;
 
 beforeEach(function (): void {
     Config::set('ai.conversations.generate_title', false);
@@ -91,7 +97,102 @@ test('a failed turn replays its answered call and flags the one it never answere
         ->toolCalls->toHaveCount(1)->each->toMatchObject(['id' => 'toolu_1']);
 });
 
-test('a turn that dies before any step records nothing', function (): void {
+test('a prompt sent after a turn that died on a tool call is stored before its run', function (): void {
+    $inFlight = [];
+
+    Http::fake(['api.anthropic.com/*' => function (Request $request) use (&$inFlight): PromiseInterface {
+        $inFlight[] = DB::table('agent_conversation_messages')->orderBy('id')->pluck('content')->all();
+
+        return match (true) {
+            count($inFlight) === 1 => Http::response(anthropicToolTurn('toolu_1')),
+            str_contains($request->body(), 'Again') => Http::response([...anthropicToolTurn('done'), 'content' => [['type' => 'text', 'text' => 'Done.']], 'stop_reason' => 'end_turn']),
+            default => Http::response(['error' => 'boom'], 500),
+        };
+    }]);
+
+    $user = (object) ['id' => 1];
+
+    expect(fn (): AgentResponse => (new RememberingToolUsingAgent)->forUser($user)->prompt('Go', provider: 'anthropic'))
+        ->toThrow(RequestException::class);
+
+    (new RememberingToolUsingAgent)->continueLastConversation($user)->prompt('Again', provider: 'anthropic');
+
+    expect(end($inFlight))->toBe(['Go', '', 'Again'])
+        ->and(collect(Http::recorded()->last()[0]->data()['messages'])->pluck('role')->all())->toBe(['user', 'assistant', 'user', 'user']);
+});
+
+test('a turn that dies before any step fails the prompt it had stored', function (): void {
+    Http::fake(['api.anthropic.com/*' => Http::response(['error' => 'boom'], 500)]);
+
+    expect(fn (): AgentResponse => (new RememberingAssistantAgent)->forUser((object) ['id' => 1])->prompt('Go', provider: 'anthropic'))
+        ->toThrow(RequestException::class);
+
+    $row = failedAssistantRow();
+
+    expect(DB::table('agent_conversation_messages')->orderBy('id')->pluck('content', 'role')->all())->toBe(['user' => 'Go', 'assistant' => ''])
+        ->and($row->status)->toBe(MessageStatus::Failed->value)
+        ->and(json_decode($row->meta, true))->toMatchArray(['provider' => 'anthropic'])->error->not->toBeEmpty()
+        ->and($row->conversation_id)->toBe(DB::table('agent_conversations')->value('id'));
+});
+
+test('a stream that dies before any step fails the prompt it had stored', function (): void {
+    Http::fake(['api.anthropic.com/*' => Http::response(['error' => 'boom'], 500)]);
+
+    $stream = (new RememberingAssistantAgent)->forUser((object) ['id' => 1])->stream('Go', provider: 'anthropic');
+
+    expect(function () use ($stream): void {
+        foreach ($stream as $event) {
+            //
+        }
+    })->toThrow(RequestException::class);
+
+    expect(DB::table('agent_conversation_messages')->orderBy('id')->pluck('status', 'role')->all())
+        ->toBe(['user' => MessageStatus::Completed->value, 'assistant' => MessageStatus::Failed->value])
+        ->and(failedAssistantRow()->conversation_id)->toBe($stream->conversationId);
+});
+
+test('a turn that dies before its run is set up fails the prompt it had stored', function (): void {
+    expect(fn (): StreamableAgentResponse => (new RememberingStructuredApprovableAgent)->forUser((object) ['id' => 1])->stream('Go', provider: 'anthropic'))
+        ->toThrow(InvalidArgumentException::class);
+
+    expect(DB::table('agent_conversation_messages')->orderBy('id')->pluck('role')->all())->toBe(['user', 'assistant'])
+        ->and(failedAssistantRow()->status)->toBe(MessageStatus::Failed->value)
+        ->and(json_decode(failedAssistantRow()->meta, true))->toMatchArray([
+            'provider' => 'anthropic',
+            'error' => 'Streaming structured output is not currently supported.',
+        ]);
+});
+
+test('a prompt that failed before any step is sent unanswered ahead of the next one', function (): void {
+    Http::fake(['api.anthropic.com/*' => Http::sequence()
+        ->pushStatus(500)
+        ->push([
+            'id' => 'msg_1',
+            'type' => 'message',
+            'role' => 'assistant',
+            'model' => 'claude-sonnet-4-6',
+            'content' => [['type' => 'text', 'text' => 'Done.']],
+            'stop_reason' => 'end_turn',
+            'usage' => ['input_tokens' => 10, 'output_tokens' => 5],
+        ]),
+    ]);
+
+    $user = (object) ['id' => 1];
+
+    expect(fn (): AgentResponse => (new RememberingToolUsingAgent)->forUser($user)->prompt('Go', provider: 'anthropic'))
+        ->toThrow(RequestException::class);
+
+    (new RememberingToolUsingAgent)->continueLastConversation($user)->prompt('Again', provider: 'anthropic');
+
+    expect(collect(Http::recorded()->last()[0]->data()['messages'])->map(fn (array $message): string => $message['role'].': '.$message['content'][0]['text'])->all())
+        ->toBe(['user: Go', 'user: Again'])
+        ->and(DB::table('agent_conversation_messages')->orderBy('id')->pluck('status')->all())
+        ->toBe([MessageStatus::Completed->value, MessageStatus::Failed->value, MessageStatus::Completed->value, MessageStatus::Completed->value]);
+});
+
+test('a store that cannot retitle conversations records nothing for a turn that dies before any step', function (): void {
+    app()->instance(ConversationStore::class, new DecoratedConversationStore(new DatabaseConversationStore));
+
     Http::fake(['api.anthropic.com/*' => Http::response(['error' => 'boom'], 500)]);
 
     expect(fn (): AgentResponse => (new RememberingAssistantAgent)->forUser((object) ['id' => 1])->prompt('Go', provider: 'anthropic'))
