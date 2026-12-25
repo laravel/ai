@@ -5,7 +5,6 @@ namespace Laravel\Ai\Gateway\OpenAiCompatible\Concerns;
 use finfo;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Laravel\Ai\Contracts\Files\StorableFile;
@@ -45,9 +44,7 @@ trait MapsAttachments
                 ],
                 $attachment instanceof StoredImage => [
                     'type' => 'image_url',
-                    'image_url' => ['url' => 'data:'.($attachment->mimeType() ?? 'image/png').';base64,'.base64_encode(
-                        (string) Storage::disk($attachment->disk)->get($attachment->path)
-                    )],
+                    'image_url' => ['url' => 'data:'.($attachment->mimeType() ?? 'image/png').';base64,'.base64_encode($attachment->content())],
                 ],
                 $attachment instanceof Audio && $attachment instanceof StorableFile && $this->supportsAudioAttachments() => $this->mapAudio(
                     $attachment->content(), $attachment->mimeType()
