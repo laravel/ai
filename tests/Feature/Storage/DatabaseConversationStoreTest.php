@@ -1773,6 +1773,20 @@ test('it touches the conversation when a user message is stored', function (): v
         ->toBe(now()->toDateTimeString());
 });
 
+test('it retitles the given conversation only', function (): void {
+    $store = new DatabaseConversationStore;
+
+    $retitled = $store->storeConversation('user', 1, 'Shortened prompt');
+    $other = $store->storeConversation('user', 1, 'Another conversation');
+
+    $store->retitleConversation($retitled, 'Generated title');
+
+    expect(DB::table('agent_conversations')->pluck('title', 'id')->all())->toBe([
+        $retitled => 'Generated title',
+        $other => 'Another conversation',
+    ]);
+});
+
 function createConversationSchema(?string $connection = null): void
 {
     $schema = Schema::connection($connection);
