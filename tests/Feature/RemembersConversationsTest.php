@@ -13,6 +13,7 @@ use Laravel\Ai\Approvals\Decisions;
 use Laravel\Ai\Contracts\ConversationStore;
 use Laravel\Ai\Enums\MessageStatus;
 use Laravel\Ai\Events\StartingStep;
+use Laravel\Ai\Exceptions\RateLimitedException;
 use Laravel\Ai\Messages\Message;
 use Laravel\Ai\Messages\UserMessage;
 use Laravel\Ai\Middleware\RememberConversation;
@@ -544,7 +545,7 @@ describe('a turn stored before its run', function (): void {
         Http::fake(fn (): PromiseInterface => Http::response(status: 429));
 
         expect(fn (): AgentResponse => (new RememberingToolUsingAgent)->forUser((object) ['id' => 1])->prompt('Hello', provider: ['groq', 'backup']))
-            ->toThrow(Throwable::class);
+            ->toThrow(RateLimitedException::class);
 
         expect(DB::table('agent_conversation_messages')->orderBy('id')->pluck('status', 'role')->all())
             ->toBe(['user' => MessageStatus::Completed->value, 'assistant' => MessageStatus::Failed->value])
