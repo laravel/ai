@@ -3,6 +3,7 @@
 namespace Laravel\Ai\Gateway\Xai\Concerns;
 
 use Generator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Laravel\Ai\Gateway\Concerns\StreamsToolInput;
 use Laravel\Ai\Gateway\StepResponse;
@@ -34,6 +35,7 @@ trait HandlesTextStreaming
         Provider $provider,
         string $model,
         $streamBody,
+        bool $structured,
     ): Generator {
         $messageId = $this->generateEventId();
         $responseId = null;
@@ -292,6 +294,13 @@ trait HandlesTextStreaming
 
         if ($responseData === []) {
             return null;
+        }
+
+        $messages = (new Collection($responseData['output'] ?? []))->where('type', 'message');
+
+        // The model may send commentary in a message before the structured answer, which parseTextResponse() leaves out as well...
+        if ($structured && $messages->count() > 1) {
+            $currentText = $this->extractText($messages->all()) ?: $currentText;
         }
 
         return new StepResponse(

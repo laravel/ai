@@ -3,6 +3,7 @@
 namespace Laravel\Ai\Gateway\OpenAi\Concerns;
 
 use Generator;
+use Illuminate\Support\Collection;
 use Laravel\Ai\Contracts\Providers\TextProvider;
 use Laravel\Ai\Gateway\StepContext;
 use Laravel\Ai\Gateway\StepResponse;
@@ -63,7 +64,16 @@ trait HandlesTextSteps
                 ->post('responses', $body),
         );
 
-        return yield from $this->processTextStream($invocationId, $provider, $model, $response->getBody());
+        $step = yield from $this->processTextStream($invocationId, $provider, $model, $response->getBody());
+
+        $messages = (new Collection($step?->replayBlocks))->where('type', 'message');
+
+        // The model may send commentary in a message before the structured answer, which generateTextStep() leaves out as well...
+        if (filled($schema) && $messages->count() > 1) {
+            $step->text = $this->extractText($messages->all()) ?: $step->text;
+        }
+
+        return $step;
     }
 
     /**

@@ -38,6 +38,7 @@ use Laravel\Ai\Responses\Data\ToolResult;
 use Laravel\Ai\Responses\Data\UrlCitation;
 use Laravel\Ai\Responses\StreamedAgentResponse;
 use Laravel\Ai\Responses\StructuredAgentResponse;
+use Laravel\Ai\Responses\StructuredStreamedAgentResponse;
 use Laravel\Ai\Storage\DatabaseConversationStore;
 use Laravel\Ai\Storage\StoredMessage;
 use Laravel\Ai\Streaming\Events\Citation as CitationEvent;
@@ -768,6 +769,24 @@ test('a structured turn stores its structured text rather than the text of every
         new Step('Let me check.', [new ToolCall('call-1', 'Lookup', [])], [new ToolResult('call-1', 'Lookup', [], '42')], FinishReason::ToolCalls, new TextUsage, new Meta, '', []),
         new Step('{"answer":42}', [], [], FinishReason::Stop, new TextUsage, new Meta, '', []),
     ]);
+
+    $store->storeAssistantMessage($conversationId, 'user', 1, new AgentPrompt(new ToolUsingAgent, 'Answer', [], Double::for(TextProvider::class), 'test-model'), $response);
+
+    expect(DB::table('agent_conversation_messages')->where('role', 'assistant')->value('content'))->toBe('{"answer":42}');
+});
+
+test('a streamed structured turn stores its structured text rather than the text of every step', function (): void {
+    $store = new DatabaseConversationStore;
+    $conversationId = $store->storeConversation('user', 1, 'Structured conversation');
+
+    $response = new StructuredStreamedAgentResponse('invocation-id', ['answer' => 42], collect([
+        new TextDelta('event-1', 'message-1', 'Let me check.', 0),
+        new TextDelta('event-2', 'message-2', '{"answer":42}', 0),
+        new StreamEnd('event-3', 'stop', new TextUsage, 0, collect([
+            new Step('Let me check.', [new ToolCall('call-1', 'Lookup', [])], [new ToolResult('call-1', 'Lookup', [], '42')], FinishReason::ToolCalls, new TextUsage, new Meta, '', []),
+            new Step('{"answer":42}', [], [], FinishReason::Stop, new TextUsage, new Meta, '', []),
+        ]), ['answer' => 42]),
+    ]), new Meta('openai', 'gpt-5'));
 
     $store->storeAssistantMessage($conversationId, 'user', 1, new AgentPrompt(new ToolUsingAgent, 'Answer', [], Double::for(TextProvider::class), 'test-model'), $response);
 

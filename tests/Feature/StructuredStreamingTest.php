@@ -54,6 +54,52 @@ test('a streamed structured agent yields json deltas and resolves the decoded ou
         && $request['text']['format']['type'] === 'json_schema');
 });
 
+test('a commentary message before the answer is only left out when there is a schema', function (string $provider, string $agent, string $text, ?array $structured): void {
+    config(["ai.providers.{$provider}.key" => 'test-key']);
+
+    $message = fn (string $id, string $text): array => [
+        'id' => $id, 'type' => 'message', 'role' => 'assistant', 'content' => [['type' => 'output_text', 'text' => $text]],
+    ];
+
+    fakeEventStream('*', [
+        ['type' => 'response.created', 'response' => ['id' => 'resp_1', 'model' => 'model-1']],
+        ['type' => 'response.output_text.delta', 'delta' => 'Classifying the metal.', 'item_id' => 'msg_1'],
+        ['type' => 'response.output_text.done', 'item_id' => 'msg_1'],
+        ['type' => 'response.output_text.delta', 'delta' => '{"symbol":"Au"}', 'item_id' => 'msg_2'],
+        ['type' => 'response.output_text.done', 'item_id' => 'msg_2'],
+        ['type' => 'response.completed', 'response' => ['id' => 'resp_1', 'status' => 'completed', 'output' => [
+            $message('msg_1', 'Classifying the metal.'), $message('msg_2', '{"symbol":"Au"}'),
+        ], 'usage' => ['input_tokens' => 1, 'output_tokens' => 1]]],
+    ]);
+
+    $stream = (new $agent)->stream('Gold?', provider: $provider)->each(fn (): null => null);
+
+    expect($stream->structured)->toBe($structured)
+        ->and($stream->events->last()->steps->last()->text)->toBe($text);
+})->with(['openai', 'xai'])->with([
+    'with a schema' => [StructuredAgent::class, '{"symbol":"Au"}', ['symbol' => 'Au']],
+    'without a schema' => [AssistantAgent::class, 'Classifying the metal.{"symbol":"Au"}', null],
+]);
+
+test('json split over the parts of one message is decoded as a whole', function (string $provider): void {
+    config(["ai.providers.{$provider}.key" => 'test-key']);
+
+    fakeEventStream('*', [
+        ['type' => 'response.created', 'response' => ['id' => 'resp_1', 'model' => 'model-1']],
+        ['type' => 'response.output_text.delta', 'delta' => '{"symbol":', 'item_id' => 'msg_1', 'content_index' => 0],
+        ['type' => 'response.output_text.delta', 'delta' => '"Au"}', 'item_id' => 'msg_1', 'content_index' => 1],
+        ['type' => 'response.completed', 'response' => ['id' => 'resp_1', 'status' => 'completed', 'output' => [
+            ['id' => 'msg_1', 'type' => 'message', 'role' => 'assistant', 'content' => [
+                ['type' => 'output_text', 'text' => '{"symbol":'], ['type' => 'output_text', 'text' => '"Au"}'],
+            ]],
+        ], 'usage' => ['input_tokens' => 1, 'output_tokens' => 1]]],
+    ]);
+
+    $stream = (new StructuredAgent)->stream('Gold?', provider: $provider)->each(fn (): null => null);
+
+    expect($stream->structured)->toBe(['symbol' => 'Au']);
+})->with(['openai', 'xai']);
+
 test('invalid json resolves to an empty structured output', function (): void {
     StructuredAgent::fake(['not json']);
 
@@ -113,6 +159,32 @@ test('anthropic streams its synthetic output tool as text instead of a tool call
     expect($stream->structured)->toBe(['symbol' => 'Au'])
         ->and($stream->text)->toBe('{"symbol":"Au"}')
         ->and($stream->events->whereInstanceOf([ToolCall::class, ToolInputDelta::class]))->toBeEmpty();
+});
+
+test('anthropic keeps its synthetic output apart from the text around it', function (): void {
+    config(['ai.providers.anthropic.key' => 'test-key', 'ai.providers.anthropic.use_native_structured_output' => false]);
+
+    $text = fn (int $index, string $text): array => [
+        ['type' => 'content_block_start', 'index' => $index, 'content_block' => ['type' => 'text', 'text' => '']],
+        ['type' => 'content_block_delta', 'index' => $index, 'delta' => ['type' => 'text_delta', 'text' => $text]],
+        ['type' => 'content_block_stop', 'index' => $index],
+    ];
+
+    fakeEventStream('api.anthropic.com/*', [
+        ['type' => 'message_start', 'message' => ['id' => 'msg_1', 'model' => 'claude-sonnet-4-6', 'role' => 'assistant', 'content' => [], 'usage' => ['input_tokens' => 10, 'output_tokens' => 0]]],
+        ...$text(0, 'Here is the data.'),
+        ['type' => 'content_block_start', 'index' => 1, 'content_block' => ['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'output_structured_data', 'input' => (object) []]],
+        ['type' => 'content_block_delta', 'index' => 1, 'delta' => ['type' => 'input_json_delta', 'partial_json' => '{"symbol":']],
+        ['type' => 'content_block_delta', 'index' => 1, 'delta' => ['type' => 'input_json_delta', 'partial_json' => '"Au"}']],
+        ['type' => 'content_block_stop', 'index' => 1],
+        ...$text(2, 'Done.'),
+        ['type' => 'message_delta', 'delta' => ['stop_reason' => 'tool_use'], 'usage' => ['output_tokens' => 5]],
+    ]);
+
+    $stream = (new StructuredAgent)->stream('Gold?', provider: 'anthropic')->each(fn (): null => null);
+
+    expect($stream->structured)->toBe(['symbol' => 'Au'])
+        ->and($stream->text)->toBe("Here is the data.\n\n{\"symbol\":\"Au\"}\n\nDone.");
 });
 
 dataset('providers streaming structured output', function (): array {
