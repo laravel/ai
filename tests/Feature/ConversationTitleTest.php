@@ -5,6 +5,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Laravel\Ai\Agents\ConversationTitleAgent;
 use Laravel\Ai\Events\AgentPrompted;
+use Laravel\Ai\Gateway\ParentInvocation;
 use Laravel\Ai\Models\Conversation;
 use Tests\Fixtures\Agents\RememberingAssistantAgent;
 use Tests\Fixtures\Agents\SupportTitleAgent;
@@ -72,6 +73,17 @@ test('disabled title generation shortens the message without a title run', funct
     expect(titleOfConversationStartedWith(str_repeat('word ', 20)))->toBe('word word word word word word word word word...');
 
     Http::assertSentCount(1);
+});
+
+test('a conversation started from a tool call is titled with its prompt without a title run', function (): void {
+    RememberingAssistantAgent::fake(['First answer']);
+    ConversationTitleAgent::fake(['Generated Title']);
+
+    $title = ParentInvocation::within('invocation-id', 'tool-invocation-id', fn (): string => titleOfConversationStartedWith('Research the release cycle'));
+
+    expect($title)->toBe('Research the release cycle');
+
+    ConversationTitleAgent::assertNeverPrompted();
 });
 
 test('a faked conversation fakes its title run instead of spending its own responses', function (): void {
