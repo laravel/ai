@@ -308,6 +308,23 @@ test('it falls back to title then name when description is null', function (): v
     );
 });
 
+test('it replaces characters providers reject in tool names', function (): void {
+    $client = new FakeMcpClient;
+    $client->results['files.read/v2'] = new FakeMcpToolResult([['type' => 'text', 'text' => 'Contents.']], false);
+
+    $tool = new McpTool(mcpTool($client, name: 'files.read/v2'));
+
+    expect($tool->name())->toBe('mcp_tools_files_read_v2_f9367d31')
+        ->and($tool->handle(new Request([])))->toBe('Contents.')
+        ->and($client->toolCalls)->toBe([['name' => 'files.read/v2', 'arguments' => []]]);
+});
+
+test('it keeps a replaced tool name within 64 characters', function (): void {
+    $tool = new McpTool(mcpTool(new FakeMcpClient, name: str_repeat('files.', 20)));
+
+    expect(strlen($tool->name()))->toBe(64);
+});
+
 /**
  * @param  array<string, mixed>  $inputSchema
  */

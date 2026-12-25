@@ -118,6 +118,46 @@ test('it runs mcp client tools whose schema uses unrepresentable json schema', f
     );
 });
 
+test('mcp client tools whose names only differ in replaced characters do not run each other', function (): void {
+    $client = new FakeMcpClient;
+
+    $tools = [
+        new FakeMcpTool($client, 'files_read', null, 'Read a file.', ['type' => 'object']),
+        new FakeMcpTool($client, 'files.read', null, 'Read many files.', ['type' => 'object']),
+    ];
+
+    $client->results['files_read'] = new FakeMcpToolResult([['type' => 'text', 'text' => 'One file.']], false);
+    $client->results['files.read'] = new FakeMcpToolResult([['type' => 'text', 'text' => 'Many files.']], false);
+
+    $agent = new class($tools) implements Agent, HasTools
+    {
+        use Promptable;
+
+        public function __construct(public array $mcpTools) {}
+
+        public function instructions(): string
+        {
+            return 'Use available tools.';
+        }
+
+        public function tools(): iterable
+        {
+            return $this->mcpTools;
+        }
+    };
+
+    $agent::fake([
+        new ToolCall('call_123', (new McpTool($tools[1]))->name(), []),
+        'Done.',
+    ]);
+
+    $agent->prompt('Read the files');
+
+    expect($client)->toHaveProperty('toolCalls', [
+        ['name' => 'files.read', 'arguments' => []],
+    ]);
+});
+
 test('mcp client tools that are not read-only can require approval', function (): void {
     Config::set('ai.conversations.generate_title', false);
 

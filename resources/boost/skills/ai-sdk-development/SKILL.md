@@ -348,7 +348,7 @@ public function tools(): iterable
 
 ### MCP Servers
 
-Register the server once, then return its tools from `tools()`. The SDK automatically wraps each `Laravel\Mcp\Client\Primitives\Tool` and presents it to the model as `mcp_tools_<name>`. Return your own `Laravel\Mcp\Server\Tool` instances in the same way and they retain their names and run in-process.
+Register the server once, then return its tools from `tools()`. The SDK automatically wraps each `Laravel\Mcp\Client\Primitives\Tool` and presents it to the model as `mcp_tools_<name>`. Characters other than letters, digits, `_` and `-` become `_` and add a short hash, so `files.read` is `mcp_tools_files_read_96baace0`. Return your own `Laravel\Mcp\Server\Tool` instances in the same way and they retain their names and run in-process.
 
 ```php
 use Laravel\Mcp\Client;
