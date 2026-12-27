@@ -220,6 +220,46 @@ test('a request that is still rate limited after the retry fails over', function
     Sleep::assertSleptTimes(1);
 });
 
+test('automatic retry can be disabled with retry_after.max_seconds', function (): void {
+    config(['ai.retry_after.max_seconds' => 0]);
+
+    Sleep::fake();
+
+    $attempts = 0;
+
+    $request = function () use (&$attempts): never {
+        $attempts++;
+
+        throw failoverableException(429, headers: ['Retry-After' => '1']);
+    };
+
+    expect(fn () => $this->gateway->withErrorHandling('anthropic', $request))->toThrow(RateLimitedException::class);
+
+    expect($attempts)->toBe(1);
+
+    Sleep::assertNeverSlept();
+});
+
+test('automatic retry uses the configured maximum Retry-After delay', function (): void {
+    config(['ai.retry_after.max_seconds' => 2]);
+
+    Sleep::fake();
+
+    $attempts = 0;
+
+    $request = function () use (&$attempts): never {
+        $attempts++;
+
+        throw failoverableException(429, headers: ['Retry-After' => '3']);
+    };
+
+    expect(fn () => $this->gateway->withErrorHandling('anthropic', $request))->toThrow(RateLimitedException::class);
+
+    expect($attempts)->toBe(1);
+
+    Sleep::assertNeverSlept();
+});
+
 test('a request is not retried without a short Retry-After on a failoverable status', function (int $status, array $headers): void {
     Sleep::fake();
 
