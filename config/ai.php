@@ -23,6 +23,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Retry-After
+    |--------------------------------------------------------------------------
+    |
+    | Configure the longest Retry-After delay, in seconds, that the SDK will
+    | wait before retrying a rate limited or overloaded provider response.
+    | Set this to zero to disable automatic retries.
+    |
+    */
+
+    'retry_after' => [
+        'max_seconds' => 10,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Caching
     |--------------------------------------------------------------------------
     |
