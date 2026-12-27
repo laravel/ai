@@ -260,6 +260,48 @@ test('automatic retry uses the configured maximum Retry-After delay', function (
     Sleep::assertNeverSlept();
 });
 
+test('automatic retry accepts a Retry-After delay within the configured maximum', function (): void {
+    config(['ai.retry_after.max_seconds' => 5]);
+
+    Sleep::fake();
+
+    $attempts = 0;
+
+    $result = $this->gateway->withErrorHandling('anthropic', function () use (&$attempts): string {
+        if (++$attempts === 1) {
+            throw failoverableException(429, headers: ['Retry-After' => '3']);
+        }
+
+        return 'ok';
+    });
+
+    expect($result)->toBe('ok')
+        ->and($attempts)->toBe(2);
+
+    Sleep::assertSequence([Sleep::for(3)->seconds()]);
+});
+
+test('automatic retry accepts a Retry-After delay equal to the configured maximum', function (): void {
+    config(['ai.retry_after.max_seconds' => 5]);
+
+    Sleep::fake();
+
+    $attempts = 0;
+
+    $result = $this->gateway->withErrorHandling('anthropic', function () use (&$attempts): string {
+        if (++$attempts === 1) {
+            throw failoverableException(429, headers: ['Retry-After' => '5']);
+        }
+
+        return 'ok';
+    });
+
+    expect($result)->toBe('ok')
+        ->and($attempts)->toBe(2);
+
+    Sleep::assertSequence([Sleep::for(5)->seconds()]);
+});
+
 test('a request is not retried without a short Retry-After on a failoverable status', function (int $status, array $headers): void {
     Sleep::fake();
 
