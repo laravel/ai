@@ -886,6 +886,38 @@ test('a rejected resume of a structured agent returns a structured response', fu
         ->and($rejected->structured)->toBe([]);
 });
 
+test('a rejected streamed resume of a structured agent has an empty structured output', function (): void {
+    Config::set('ai.conversations.generate_title', false);
+
+    Http::fake([
+        'api.anthropic.com/*' => Http::response([
+            'id' => 'msg_tool_1',
+            'type' => 'message',
+            'role' => 'assistant',
+            'model' => 'claude-sonnet-4-6',
+            'content' => [[
+                'type' => 'tool_use',
+                'id' => 'toolu_1',
+                'name' => 'ApprovableNumberGenerator',
+                'input' => (object) [],
+            ]],
+            'stop_reason' => 'tool_use',
+            'usage' => ['input_tokens' => 10, 'output_tokens' => 5],
+        ]),
+    ]);
+
+    $user = (object) ['id' => 1];
+
+    $paused = (new RememberingStructuredApprovableAgent)->forUser($user)->prompt('Generate a number', provider: 'anthropic');
+
+    $rejected = (new RememberingStructuredApprovableAgent)
+        ->continue($paused->conversationId, $user)
+        ->stream(Decisions::from(['toolu_1' => false]), provider: 'anthropic')
+        ->each(fn (): null => null);
+
+    expect($rejected->structured)->toBe([]);
+});
+
 test('a wildcard rejection resume records the denial once, on the paused row', function (): void {
     Config::set('ai.conversations.generate_title', false);
 

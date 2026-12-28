@@ -55,6 +55,7 @@ trait HandlesTextStreaming
         string $model,
         $streamBody,
         array $pausedContent = [],
+        bool $structured = false,
     ): Generator {
         $messageId = $this->generateEventId();
         $reasoningId = '';
@@ -199,7 +200,7 @@ trait HandlesTextStreaming
                         'arguments' => '',
                     ];
 
-                    if ($pendingToolCalls[$currentToolIndex]['name'] !== 'output_structured_data') {
+                    if (! $structured || $pendingToolCalls[$currentToolIndex]['name'] !== 'output_structured_data') {
                         yield from $this->toolInputStart($invocationId, $pendingToolCalls[$currentToolIndex]['id'], $pendingToolCalls[$currentToolIndex]['name']);
                     } else {
                         $afterTool = true;
@@ -299,7 +300,7 @@ trait HandlesTextStreaming
                     if ($currentBlockType === 'tool_use' && isset($pendingToolCalls[$currentToolIndex])) {
                         $pendingToolCalls[$currentToolIndex]['arguments'] .= $partial;
 
-                        if ($pendingToolCalls[$currentToolIndex]['name'] !== 'output_structured_data') {
+                        if (! $structured || $pendingToolCalls[$currentToolIndex]['name'] !== 'output_structured_data') {
                             yield from $this->toolInputDelta($invocationId, $pendingToolCalls[$currentToolIndex]['id'], $pendingToolCalls[$currentToolIndex]['name'], $partial);
                         } elseif ($partial !== '') {
                             $separator = $afterTool && $lastTextDelta !== '' ? $this->textSeparator($lastTextDelta, $partial) : '';
@@ -352,7 +353,7 @@ trait HandlesTextStreaming
                         $responseContent[$index]['input'] = $parsedArguments;
                     }
 
-                    if ($call['name'] === 'output_structured_data') {
+                    if ($structured && $call['name'] === 'output_structured_data') {
                         $currentBlockType = '';
                         $afterTool = true;
 

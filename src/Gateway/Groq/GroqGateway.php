@@ -18,6 +18,7 @@ use Laravel\Ai\Gateway\OpenAiCompatible\Concerns\MapsChatCompletionMessages;
 use Laravel\Ai\Gateway\OpenAiCompatible\Concerns\MapsChatCompletionTools;
 use Laravel\Ai\Gateway\OpenAiCompatible\Concerns\PerformsChatCompletionSteps;
 use Laravel\Ai\Gateway\StepContext;
+use Laravel\Ai\Gateway\StepResponse;
 use Laravel\Ai\Gateway\TextGenerationOptions;
 use Laravel\Ai\Providers\Provider;
 use Laravel\Ai\Providers\Tools\CodeExecution;
@@ -63,7 +64,7 @@ class GroqGateway implements StepTextGateway, TranscriptionGateway
         ?int $timeout,
         StepContext $stepContext,
     ): Generator {
-        return $this->streamChatCompletionStep(
+        $step = yield from $this->streamChatCompletionStep(
             $invocationId,
             $provider,
             $model,
@@ -75,6 +76,13 @@ class GroqGateway implements StepTextGateway, TranscriptionGateway
             $timeout,
             $stepContext,
         );
+
+        // Without a response format, Groq puts the thinking of some models in front of the answer...
+        if (filled($schema) && $step instanceof StepResponse) {
+            $step->text = preg_replace('/^\s*<think>.*?<\/think>\s*/s', '', $step->text) ?? $step->text;
+        }
+
+        return $step;
     }
 
     /**

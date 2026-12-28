@@ -328,7 +328,7 @@ class TextGenerationLoop
 
             try {
                 $stepResult = $this->runStep($pending, $middleware, function (PendingStep $step) use ($invocationId, $provider, $previous, $context, $allMessages, $continuationToken, &$attempt): StepResult {
-                    return $attempt = $this->attempt($step, $previous, $allMessages, $continuationToken, $context, fn (StepContext $stepContext): Generator => $this->gateway->generateStreamStep(
+                    return $attempt = $this->attempt($step, $previous, $allMessages, $continuationToken, $context, fn (StepContext $stepContext): Generator => $this->decodingStructuredOutput($step->schema, $this->gateway->generateStreamStep(
                         $invocationId,
                         $provider,
                         $step->model,
@@ -339,7 +339,7 @@ class TextGenerationLoop
                         $step->options,
                         $step->timeout,
                         $stepContext,
-                    ));
+                    )));
                 });
 
                 if ($stepResult->stopped()) {
@@ -529,6 +529,23 @@ class TextGenerationLoop
         }
 
         return new StepResult($source, $step, $stepContext, $startedAt);
+    }
+
+    /**
+     * Decode the output of a streamed step, so middleware and events see the same response as without streaming.
+     *
+     * @param  Generator<int, StreamEvent, mixed, StepResponse|null>  $stream
+     * @return Generator<int, StreamEvent, mixed, StepResponse|null>
+     */
+    protected function decodingStructuredOutput(?array $schema, Generator $stream): Generator
+    {
+        $response = yield from $stream;
+
+        if (filled($schema) && $response instanceof StepResponse) {
+            $response->structured ??= $this->decodeStructuredOutput($response->text);
+        }
+
+        return $response;
     }
 
     /**

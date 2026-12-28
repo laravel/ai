@@ -3,15 +3,22 @@
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Laravel\Ai\Contracts\HasMiddleware;
+use Laravel\Ai\Events\StepCompleted;
+use Laravel\Ai\Gateway\StepResponse;
+use Laravel\Ai\PendingStep;
 use Laravel\Ai\Responses\Data\ToolCall as ToolCallData;
 use Laravel\Ai\Responses\StreamedAgentResponse;
 use Laravel\Ai\Responses\StructuredStreamedAgentResponse;
 use Laravel\Ai\Streaming\Events\TextDelta;
 use Laravel\Ai\Streaming\Events\ToolCall;
 use Laravel\Ai\Streaming\Events\ToolInputDelta;
+use Laravel\Ai\Streaming\Events\ToolInputStart;
 use Laravel\Ai\Streaming\Events\ToolResult;
 use Tests\Fixtures\Agents\AssistantAgent;
+use Tests\Fixtures\Agents\NamedToolAgent;
 use Tests\Fixtures\Agents\RememberingStructuredApprovableAgent;
 use Tests\Fixtures\Agents\StructuredAgent;
 use Tests\Fixtures\Agents\ToolUsingAgent;
@@ -48,10 +55,49 @@ test('a streamed structured agent yields json deltas and resolves the decoded ou
     expect($deltas)->toBe(['{"symbol":', '"Au"}'])
         ->and($stream->structured)->toBe(['symbol' => 'Au'])
         ->and($completed)->toBeInstanceOf(StructuredStreamedAgentResponse::class)
-        ->and($completed['symbol'])->toBe('Au');
+        ->and($completed['symbol'])->toBe('Au')
+        ->and($completed->toArray())->toBe(['symbol' => 'Au'])
+        ->and(json_encode($completed))->toBe('{"symbol":"Au"}')
+        ->and((string) $completed)->toBe('{"symbol":"Au"}');
 
     Http::assertSent(fn (Request $request): bool => $request['stream'] === true
         && $request['text']['format']['type'] === 'json_schema');
+});
+
+test('middleware and events receive the decoded output of a streamed step', function (): void {
+    config(['ai.providers.openai.key' => 'test-key']);
+
+    fakeEventStream('api.openai.com/*', [
+        ['type' => 'response.created', 'response' => ['id' => 'resp_1', 'model' => 'gpt-5.4', 'status' => 'in_progress', 'output' => []]],
+        ['type' => 'response.output_text.delta', 'delta' => '{"symbol":"Au"}', 'item_id' => 'msg_1', 'output_index' => 0, 'content_index' => 0],
+        ['type' => 'response.completed', 'response' => ['id' => 'resp_1', 'model' => 'gpt-5.4', 'status' => 'completed', 'output' => [], 'usage' => ['input_tokens' => 10, 'output_tokens' => 5]]],
+    ]);
+
+    $seen = [];
+
+    Event::listen(StepCompleted::class, function (StepCompleted $event) use (&$seen): void {
+        $seen['event'] = $event->response->structured;
+    });
+
+    $agent = new class extends StructuredAgent implements HasMiddleware
+    {
+        public array $middleware = [];
+
+        public function middleware(): array
+        {
+            return $this->middleware;
+        }
+    };
+
+    $agent->middleware = [function (PendingStep $step, Closure $next) use (&$seen) {
+        return $next($step)->then(function (StepResponse $response) use (&$seen): void {
+            $seen['middleware'] = $response->structured;
+        });
+    }];
+
+    $agent->stream('Gold?', provider: 'openai')->each(fn (): null => null);
+
+    expect($seen)->toBe(['middleware' => ['symbol' => 'Au'], 'event' => ['symbol' => 'Au']]);
 });
 
 test('a commentary message before the answer is only left out when there is a schema', function (string $provider, string $agent, string $text, ?array $structured): void {
@@ -142,6 +188,27 @@ test('groq receives the schema in the instructions because it cannot stream a js
         && str_contains((string) $request['messages'][0]['content'], '"symbol"'));
 });
 
+test('groq thinking in front of the answer is left out of the structured output', function (): void {
+    config(['ai.providers.groq.key' => 'test-key']);
+
+    $chunk = fn (array $delta, ?string $reason = null): array => [
+        'id' => 'chatcmpl-1', 'model' => 'qwen/qwen3.8-27b',
+        'choices' => [['index' => 0, 'delta' => (object) $delta, 'finish_reason' => $reason]],
+    ];
+
+    fakeEventStream('api.groq.com/*', [
+        $chunk(['content' => "<think>\nGold is {Au}."]),
+        $chunk(['content' => "\n</think>\n\n"]),
+        $chunk(['content' => '{"symbol":"Au"}']),
+        $chunk([], 'stop'),
+    ]);
+
+    $stream = (new StructuredAgent)->stream('Gold?', provider: 'groq')->each(fn (): null => null);
+
+    expect($stream->structured)->toBe(['symbol' => 'Au'])
+        ->and($stream->events->last()->steps->last()->text)->toBe('{"symbol":"Au"}');
+});
+
 test('anthropic streams its synthetic output tool as text instead of a tool call', function (): void {
     config(['ai.providers.anthropic.key' => 'test-key', 'ai.providers.anthropic.use_native_structured_output' => false]);
 
@@ -158,7 +225,25 @@ test('anthropic streams its synthetic output tool as text instead of a tool call
 
     expect($stream->structured)->toBe(['symbol' => 'Au'])
         ->and($stream->text)->toBe('{"symbol":"Au"}')
-        ->and($stream->events->whereInstanceOf([ToolCall::class, ToolInputDelta::class]))->toBeEmpty();
+        ->and($stream->events->whereInstanceOf([ToolCall::class, ToolInputStart::class, ToolInputDelta::class]))->toBeEmpty();
+});
+
+test('anthropic streams a tool named like its synthetic output tool as a tool call without a schema', function (): void {
+    config(['ai.providers.anthropic.key' => 'test-key']);
+
+    fakeEventStream('api.anthropic.com/*', [
+        ['type' => 'message_start', 'message' => ['id' => 'msg_1', 'model' => 'claude-sonnet-4-6', 'role' => 'assistant', 'content' => [], 'usage' => ['input_tokens' => 10, 'output_tokens' => 0]]],
+        ['type' => 'content_block_start', 'index' => 0, 'content_block' => ['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'output_structured_data', 'input' => (object) []]],
+        ['type' => 'content_block_delta', 'index' => 0, 'delta' => ['type' => 'input_json_delta', 'partial_json' => '{}']],
+        ['type' => 'content_block_stop', 'index' => 0],
+        ['type' => 'message_delta', 'delta' => ['stop_reason' => 'end_turn'], 'usage' => ['output_tokens' => 5]],
+    ]);
+
+    $stream = (new NamedToolAgent('output_structured_data'))->stream('Hi', provider: 'anthropic')->each(fn (): null => null);
+
+    expect($stream->text)->toBe('')
+        ->and($stream->events->whereInstanceOf(ToolCall::class))->toHaveCount(1)
+        ->and($stream->events->whereInstanceOf(ToolInputDelta::class))->toHaveCount(1);
 });
 
 test('anthropic keeps its synthetic output apart from the text around it', function (): void {
