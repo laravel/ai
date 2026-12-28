@@ -50,7 +50,7 @@ class GroqGateway implements StepTextGateway, TranscriptionGateway
     public function __construct(protected Dispatcher $events) {}
 
     /**
-     * Stream text for a single step, moving any schema into the instructions because Groq cannot stream a JSON schema response format.
+     * Stream text for a single step, sending any schema as instructions because Groq cannot stream structured outputs.
      */
     public function generateStreamStep(
         string $invocationId,
@@ -65,21 +65,13 @@ class GroqGateway implements StepTextGateway, TranscriptionGateway
         StepContext $stepContext,
     ): Generator {
         $step = yield from $this->streamChatCompletionStep(
-            $invocationId,
-            $provider,
-            $model,
-            $this->composeInstructions($instructions, $schema),
-            $messages,
-            $tools,
-            null,
-            $options,
-            $timeout,
-            $stepContext,
+            $invocationId, $provider, $model, $this->composeInstructions($instructions, $schema), $messages, $tools, null, $options, $timeout, $stepContext,
         );
 
-        // Without a response format, Groq puts the thinking of some models in front of the answer...
+        // Outside JSON mode Groq defaults to leaving the reasoning of some models in front of the answer...
         if (filled($schema) && $step instanceof StepResponse) {
             $step->text = preg_replace('/^\s*<think>.*?<\/think>\s*/s', '', $step->text) ?? $step->text;
+            $step->structured = $this->decodeStructuredOutput($step->text);
         }
 
         return $step;

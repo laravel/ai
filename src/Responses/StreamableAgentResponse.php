@@ -250,11 +250,13 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
             $this->meta->model = $start->model;
         }
 
-        $this->structured = $this->events->whereInstanceOf(StreamEnd::class)->last()?->structured;
+        $this->streamedResponse = new StreamedAgentResponse(
+            $this->invocationId,
+            $this->events,
+            $this->meta,
+        );
 
-        $this->streamedResponse = $this->structured === null
-            ? new StreamedAgentResponse($this->invocationId, $this->events, $this->meta)
-            : new StructuredStreamedAgentResponse($this->invocationId, $this->structured, $this->events, $this->meta);
+        $this->structured = $this->streamedResponse->structured;
 
         if ($this->conversationId !== null) {
             $this->streamedResponse->withinConversation(

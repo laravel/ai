@@ -328,7 +328,7 @@ class TextGenerationLoop
 
             try {
                 $stepResult = $this->runStep($pending, $middleware, function (PendingStep $step) use ($invocationId, $provider, $previous, $context, $allMessages, $continuationToken, &$attempt): StepResult {
-                    return $attempt = $this->attempt($step, $previous, $allMessages, $continuationToken, $context, fn (StepContext $stepContext): Generator => $this->decodingStructuredOutput($step->schema, $this->gateway->generateStreamStep(
+                    return $attempt = $this->attempt($step, $previous, $allMessages, $continuationToken, $context, fn (StepContext $stepContext): Generator => $this->withStructuredOutput($step->schema, $this->gateway->generateStreamStep(
                         $invocationId,
                         $provider,
                         $step->model,
@@ -461,7 +461,7 @@ class TextGenerationLoop
             $accumulatedUsage,
             time(),
             $steps,
-            filled($schema) ? $result->structured ?? $this->decodeStructuredOutput($result?->text) : null,
+            filled($schema) ? $result->structured ?? [] : null,
         ))->withInvocationId($invocationId);
     }
 
@@ -532,17 +532,31 @@ class TextGenerationLoop
     }
 
     /**
-     * Decode the output of a streamed step, so middleware and events see the same response as without streaming.
+     * Decode the last message of a streamed step that has a schema, since a provider may send commentary before the answer.
      *
+     * @param  array<string, mixed>|null  $schema
      * @param  Generator<int, StreamEvent, mixed, StepResponse|null>  $stream
      * @return Generator<int, StreamEvent, mixed, StepResponse|null>
      */
-    protected function decodingStructuredOutput(?array $schema, Generator $stream): Generator
+    protected function withStructuredOutput(?array $schema, Generator $stream): Generator
     {
-        $response = yield from $stream;
+        $answer = '';
 
-        if (filled($schema) && $response instanceof StepResponse) {
-            $response->structured ??= $this->decodeStructuredOutput($response->text);
+        foreach ($stream as $event) {
+            if ($event instanceof TextStart) {
+                $answer = '';
+            } elseif ($event instanceof TextDelta) {
+                $answer .= $event->delta;
+            }
+
+            yield $event;
+        }
+
+        $response = $stream->getReturn();
+
+        if ($response instanceof StepResponse && $response->structured === null && filled($schema)) {
+            $response->text = $answer ?: $response->text;
+            $response->structured = $this->decodeStructuredOutput($response->text);
         }
 
         return $response;

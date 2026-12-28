@@ -18,6 +18,9 @@ class StreamedAgentResponse extends AgentResponse
     /** @var Collection<int, StreamEvent> */
     public Collection $events;
 
+    /** @var array<string, mixed>|null */
+    public ?array $structured = null;
+
     /**
      * @param  Collection<int, StreamEvent>  $events
      */
@@ -38,6 +41,8 @@ class StreamedAgentResponse extends AgentResponse
         );
 
         $this->events = $events;
+
+        $this->structured = $events->whereInstanceOf(StreamEnd::class)->last()?->structured;
 
         $this->reasoning = ReasoningDelta::combine($events);
 

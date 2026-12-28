@@ -55,7 +55,6 @@ trait HandlesTextStreaming
         string $model,
         $streamBody,
         array $pausedContent = [],
-        bool $structured = false,
     ): Generator {
         $messageId = $this->generateEventId();
         $reasoningId = '';
@@ -191,6 +190,10 @@ trait HandlesTextStreaming
                     if (($event = $emitReasoningStart()) instanceof StreamEvent) {
                         yield $event;
                     }
+                } elseif ($blockType === 'tool_use' && ($data['content_block']['name'] ?? '') === 'output_structured_data') {
+                    $currentBlockType = 'structured_output';
+                    $currentBlockText = '';
+                    $afterTool = true;
                 } elseif ($blockType === 'tool_use') {
                     $currentToolIndex++;
 
@@ -200,11 +203,7 @@ trait HandlesTextStreaming
                         'arguments' => '',
                     ];
 
-                    if (! $structured || $pendingToolCalls[$currentToolIndex]['name'] !== 'output_structured_data') {
-                        yield from $this->toolInputStart($invocationId, $pendingToolCalls[$currentToolIndex]['id'], $pendingToolCalls[$currentToolIndex]['name']);
-                    } else {
-                        $afterTool = true;
-                    }
+                    yield from $this->toolInputStart($invocationId, $pendingToolCalls[$currentToolIndex]['id'], $pendingToolCalls[$currentToolIndex]['name']);
                 } elseif ($blockType === 'server_tool_use') {
                     $currentServerToolInput = '';
 
@@ -247,8 +246,8 @@ trait HandlesTextStreaming
             if ($type === 'content_block_delta') {
                 $deltaType = $data['delta']['type'] ?? '';
 
-                if ($deltaType === 'text_delta') {
-                    $textDelta = (string) ($data['delta']['text'] ?? '');
+                if ($deltaType === 'text_delta' || $currentBlockType === 'structured_output') {
+                    $textDelta = (string) ($data['delta']['text'] ?? $data['delta']['partial_json'] ?? '');
 
                     if ($textDelta !== '') {
                         $separator = $afterTool && $lastTextDelta !== '' ? $this->textSeparator($lastTextDelta, $textDelta) : '';
@@ -300,19 +299,7 @@ trait HandlesTextStreaming
                     if ($currentBlockType === 'tool_use' && isset($pendingToolCalls[$currentToolIndex])) {
                         $pendingToolCalls[$currentToolIndex]['arguments'] .= $partial;
 
-                        if (! $structured || $pendingToolCalls[$currentToolIndex]['name'] !== 'output_structured_data') {
-                            yield from $this->toolInputDelta($invocationId, $pendingToolCalls[$currentToolIndex]['id'], $pendingToolCalls[$currentToolIndex]['name'], $partial);
-                        } elseif ($partial !== '') {
-                            $separator = $afterTool && $lastTextDelta !== '' ? $this->textSeparator($lastTextDelta, $partial) : '';
-                            $afterTool = false;
-                            $lastTextDelta = $partial;
-
-                            if (($event = $emitTextStart()) instanceof StreamEvent) {
-                                yield $event;
-                            }
-
-                            yield (new TextDelta($this->generateEventId(), $messageId, $separator.$partial, time()))->withInvocationId($invocationId);
-                        }
+                        yield from $this->toolInputDelta($invocationId, $pendingToolCalls[$currentToolIndex]['id'], $pendingToolCalls[$currentToolIndex]['name'], $partial);
                     } elseif ($currentBlockType === 'server_tool_use') {
                         $currentServerToolInput .= $partial;
                     }
@@ -329,6 +316,8 @@ trait HandlesTextStreaming
                     if (isset($responseContent[$currentBlockIndex])) {
                         $responseContent[$currentBlockIndex]['text'] = $currentBlockText;
                     }
+                } elseif ($currentBlockType === 'structured_output') {
+                    $responseContent[$currentBlockIndex]['input'] = json_decode($currentBlockText, true) ?? [];
                 } elseif ($currentBlockType === 'thinking' && $reasoningStartEmitted) {
                     if (isset($responseContent[$currentBlockIndex])) {
                         $responseContent[$currentBlockIndex]['thinking'] = $currentThinkingText;
@@ -351,13 +340,6 @@ trait HandlesTextStreaming
 
                     if (isset($responseContent[$index])) {
                         $responseContent[$index]['input'] = $parsedArguments;
-                    }
-
-                    if ($structured && $call['name'] === 'output_structured_data') {
-                        $currentBlockType = '';
-                        $afterTool = true;
-
-                        continue;
                     }
 
                     $toolCallEvent = (new ToolCallEvent(

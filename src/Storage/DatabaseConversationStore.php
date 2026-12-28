@@ -30,8 +30,8 @@ use Laravel\Ai\Responses\Data\Step;
 use Laravel\Ai\Responses\Data\TextUsage;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Responses\Data\ToolResult;
+use Laravel\Ai\Responses\StreamedAgentResponse;
 use Laravel\Ai\Responses\StructuredAgentResponse;
-use Laravel\Ai\Responses\StructuredStreamedAgentResponse;
 use Laravel\Ai\Streaming\Events\TextDelta;
 use Throwable;
 
@@ -335,7 +335,7 @@ class DatabaseConversationStore implements ConversationStore, PaginatesConversat
             return $response->text;
         }
 
-        if ($response instanceof StructuredStreamedAgentResponse) {
+        if ($response instanceof StreamedAgentResponse && $response->structured !== null) {
             return $steps->last()['content'] ?? '';
         }
 

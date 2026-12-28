@@ -10,7 +10,7 @@ class StreamEnd extends StreamEvent
 {
     /**
      * @param  Collection<int, Step>  $steps  replay state for the completed turn; never serialized to clients
-     * @param  array<string, mixed>|null  $structured  decoded output of a run with a schema; never serialized to clients
+     * @param  array<string, mixed>|null  $structured  null when the run had no schema; left out of toArray()
      */
     public function __construct(
         public string $id,

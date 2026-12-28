@@ -117,7 +117,6 @@ class AnthropicGateway implements Gateway, StepTextGateway
             $model,
             $response->getBody(),
             $this->pausedContent($messages),
-            filled($schema),
         );
     }
 
