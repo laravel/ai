@@ -30,6 +30,11 @@ class McpTool implements Approvable, Tool
     protected const NAME_PREFIX = 'mcp_tools_';
 
     /**
+     * The longest tool name every provider accepts.
+     */
+    protected const MAX_NAME_LENGTH = 64;
+
+    /**
      * Create a new MCP client tool wrapper instance.
      */
     public function __construct(protected object $tool) {}
@@ -47,7 +52,14 @@ class McpTool implements Approvable, Tool
      */
     public function name(): string
     {
-        return self::NAME_PREFIX.preg_replace('/[^a-zA-Z0-9_-]/', '_', $this->tool->name);
+        $name = self::NAME_PREFIX.preg_replace('/[^a-zA-Z0-9_-]/', '_', $this->tool->name);
+
+        if ($name === self::NAME_PREFIX.$this->tool->name && strlen($name) <= self::MAX_NAME_LENGTH) {
+            return $name;
+        }
+
+        // A hash of the original keeps replaced or shortened names unique, so one tool never runs another...
+        return substr($name, 0, self::MAX_NAME_LENGTH - 9).'_'.substr(md5($this->tool->name), 0, 8);
     }
 
     /**

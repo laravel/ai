@@ -308,10 +308,27 @@ test('it falls back to title then name when description is null', function (): v
     );
 });
 
-test('it replaces characters providers reject in tool names', function (): void {
-    $tool = new McpTool(mcpTool(new FakeMcpClient, name: 'GitHub.get-file/v2'));
+test('it replaces characters providers reject in tool names and calls the original', function (): void {
+    $client = new FakeMcpClient;
+    $client->results['GitHub.get-file/v2'] = new FakeMcpToolResult([['type' => 'text', 'text' => 'Contents.']], false);
 
-    expect($tool->name())->toBe('mcp_tools_GitHub_get-file_v2');
+    $tool = new McpTool(mcpTool($client, name: 'GitHub.get-file/v2'));
+
+    expect($tool->name())->toBe('mcp_tools_GitHub_get-file_v2_1c2c3cad')
+        ->and($tool->handle(new Request([])))->toBe('Contents.')
+        ->and($client->toolCalls)->toBe([['name' => 'GitHub.get-file/v2', 'arguments' => []]]);
+});
+
+test('it keeps tool names that only differ in replaced characters apart', function (): void {
+    expect((new McpTool(mcpTool(new FakeMcpClient, name: 'files.read')))->name())
+        ->not->toBe((new McpTool(mcpTool(new FakeMcpClient, name: 'files_read')))->name());
+});
+
+test('it shortens long tool names to 64 characters', function (): void {
+    $name = (new McpTool(mcpTool(new FakeMcpClient, name: str_repeat('a', 60))))->name();
+
+    expect($name)->toBe('mcp_tools_'.str_repeat('a', 45).'_'.substr(md5(str_repeat('a', 60)), 0, 8))
+        ->and(strlen($name))->toBe(64);
 });
 
 /**
