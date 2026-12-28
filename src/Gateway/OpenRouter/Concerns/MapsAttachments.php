@@ -4,7 +4,6 @@ namespace Laravel\Ai\Gateway\OpenRouter\Concerns;
 
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use Laravel\Ai\Contracts\Files\StorableFile;
 use Laravel\Ai\Files\Audio;
@@ -53,9 +52,7 @@ trait MapsAttachments
                 ],
                 $attachment instanceof StoredImage => [
                     'type' => 'image_url',
-                    'image_url' => ['url' => 'data:'.($attachment->mimeType() ?? 'image/png').';base64,'.base64_encode(
-                        (string) Storage::disk($attachment->disk)->get($attachment->path)
-                    )],
+                    'image_url' => ['url' => 'data:'.($attachment->mimeType() ?? 'image/png').';base64,'.base64_encode($attachment->content())],
                 ],
                 $attachment instanceof Base64Document => [
                     'type' => 'file',
@@ -82,9 +79,7 @@ trait MapsAttachments
                     'type' => 'file',
                     'file' => [
                         'filename' => $attachment->name(),
-                        'file_data' => 'data:'.($attachment->mimeType() ?? 'application/octet-stream').';base64,'.base64_encode(
-                            (string) Storage::disk($attachment->disk)->get($attachment->path)
-                        ),
+                        'file_data' => 'data:'.($attachment->mimeType() ?? 'application/octet-stream').';base64,'.base64_encode($attachment->content()),
                     ],
                 ],
                 $attachment instanceof Base64Audio => [

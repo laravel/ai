@@ -327,6 +327,41 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
             ))->withInvocationId($invocationId);
         };
 
+        $endReasoningBlock = function () use (&$responseContent, &$currentReasoningText, &$currentReasoningSignature, &$currentReasoningRedacted, &$reasoningId, $invocationId, $timestamp): StreamEvent {
+            if ($currentReasoningRedacted !== '') {
+                $responseContent[] = [
+                    'reasoningContent' => [
+                        'redactedContent' => $currentReasoningRedacted,
+                    ],
+                ];
+            } else {
+                $reasoningText = ['text' => $currentReasoningText];
+
+                if ($currentReasoningSignature !== '') {
+                    $reasoningText['signature'] = $currentReasoningSignature;
+                }
+
+                $responseContent[] = [
+                    'reasoningContent' => [
+                        'reasoningText' => $reasoningText,
+                    ],
+                ];
+            }
+
+            $reasoningEnd = (new ReasoningEnd(
+                (string) Str::uuid(),
+                $reasoningId,
+                $timestamp,
+            ))->withInvocationId($invocationId);
+
+            $currentReasoningText = '';
+            $currentReasoningSignature = '';
+            $currentReasoningRedacted = '';
+            $reasoningId = '';
+
+            return $reasoningEnd;
+        };
+
         foreach ($stream as $event) {
             if (isset($event['contentBlockStart'])) {
                 $currentBlockIndex = $event['contentBlockStart']['contentBlockIndex'] ?? 0;
@@ -351,6 +386,13 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
             if (isset($event['contentBlockDelta'])) {
                 $index = $event['contentBlockDelta']['contentBlockIndex'] ?? $currentBlockIndex;
                 $delta = $event['contentBlockDelta']['delta'] ?? [];
+
+                // Claude may stream several signed reasoning blocks under one content block index...
+                if (isset($delta['reasoningContent']['text']) && $currentReasoningSignature !== '') {
+                    yield $endReasoningBlock();
+
+                    $currentBlockType = '';
+                }
 
                 if (isset($delta['text'])) {
                     $currentBlockType = 'text';
@@ -430,38 +472,9 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
                 $index = $event['contentBlockStop']['contentBlockIndex'] ?? $currentBlockIndex;
 
                 if ($currentBlockType === 'reasoning') {
-                    if ($currentReasoningRedacted !== '') {
-                        $responseContent[$index] = [
-                            'reasoningContent' => [
-                                'redactedContent' => $currentReasoningRedacted,
-                            ],
-                        ];
-                    } else {
-                        $reasoningText = ['text' => $currentReasoningText];
-
-                        if ($currentReasoningSignature !== '') {
-                            $reasoningText['signature'] = $currentReasoningSignature;
-                        }
-
-                        $responseContent[$index] = [
-                            'reasoningContent' => [
-                                'reasoningText' => $reasoningText,
-                            ],
-                        ];
-                    }
-
-                    yield (new ReasoningEnd(
-                        (string) Str::uuid(),
-                        $reasoningId,
-                        $timestamp,
-                    ))->withInvocationId($invocationId);
-
-                    $currentReasoningText = '';
-                    $currentReasoningSignature = '';
-                    $currentReasoningRedacted = '';
-                    $reasoningId = '';
+                    yield $endReasoningBlock();
                 } elseif ($currentBlockType === 'text') {
-                    $responseContent[$index] = ['text' => $currentText];
+                    $responseContent[] = ['text' => $currentText];
 
                     if ($textId !== '') {
                         yield (new TextEnd(
@@ -492,7 +505,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
                     } else {
                         $toolCall = new ToolCall($pending['id'], $pending['name'], $arguments);
                         $toolCalls[] = $toolCall;
-                        $responseContent[$index] = [
+                        $responseContent[] = [
                             'toolUse' => [
                                 'toolUseId' => $toolCall->id,
                                 'name' => $toolCall->name,

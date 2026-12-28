@@ -4,7 +4,6 @@ namespace Laravel\Ai\Gateway\Anthropic\Concerns;
 
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
 use Laravel\Ai\Contracts\HasProviderOptions;
@@ -65,9 +64,7 @@ trait MapsAttachments
                     'source' => [
                         'type' => 'base64',
                         'media_type' => $attachment->mimeType(),
-                        'data' => base64_encode(
-                            (string) Storage::disk($attachment->disk)->get($attachment->path)
-                        ),
+                        'data' => base64_encode($attachment->content()),
                     ],
                 ],
                 $attachment instanceof ProviderDocument => [
@@ -101,8 +98,8 @@ trait MapsAttachments
                     'type' => 'document',
                     'source' => $this->documentSource(
                         $attachment->mimeType(),
-                        fn () => Storage::disk($attachment->disk)->get($attachment->path),
-                        fn (): string => base64_encode((string) Storage::disk($attachment->disk)->get($attachment->path)),
+                        fn (): string => $attachment->content(),
+                        fn (): string => base64_encode($attachment->content()),
                     ),
                 ],
                 $attachment instanceof UploadedFile && $this->isImage($attachment) => [
