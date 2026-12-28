@@ -20,6 +20,7 @@ use Laravel\Ai\Streaming\Events\TextStart;
 use Laravel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
 use Laravel\Ai\Streaming\Events\ToolResult as ToolResultEvent;
 use Tests\Fixtures\Agents\ProviderOptionsWithToolsAgent;
+use Tests\Fixtures\Agents\StructuredAgent;
 
 describe('text streaming', function (): void {
     test('streaming emits text events', function (): void {
@@ -1078,4 +1079,26 @@ test('a later message delta without a stop reason keeps the stop reason', functi
     $events = $this->collectStreamEvents();
 
     expect(end($events))->toBeInstanceOf(StreamEnd::class)->reason->toBe(FinishReason::Stop->value);
+});
+
+test('streaming reports the input of the synthetic output tool as text', function (): void {
+    config(['ai.providers.anthropic.use_native_structured_output' => false]);
+
+    Http::fake(['*' => Http::response($this->ssePayload([
+        $this->messageStart(),
+        $this->contentBlockStart(0, ['type' => 'text', 'text' => '']),
+        $this->contentBlockDelta(0, ['type' => 'text_delta', 'text' => 'Here you go.']),
+        $this->contentBlockStop(0),
+        $this->contentBlockStart(1, ['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'output_structured_data', 'input' => (object) []]),
+        $this->contentBlockDelta(1, ['type' => 'input_json_delta', 'partial_json' => '{"symbol":']),
+        $this->contentBlockDelta(1, ['type' => 'input_json_delta', 'partial_json' => '"Au"}']),
+        $this->contentBlockStop(1),
+        $this->messageDelta('tool_use', 5),
+    ]))]);
+
+    $events = $this->collectStreamEvents(new StructuredAgent);
+
+    expect(end($events)->structured)->toBe(['symbol' => 'Au'])
+        ->and(TextDelta::combine($events))->toBe("Here you go.\n\n{\"symbol\":\"Au\"}")
+        ->and(toolInputEvents($events))->toBeEmpty();
 });

@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Exceptions\StreamErrorException;
 use Laravel\Ai\Responses\Data\FinishReason;
@@ -12,6 +13,7 @@ use Laravel\Ai\Streaming\Events\TextEnd;
 use Laravel\Ai\Streaming\Events\TextStart;
 use Laravel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
 use Tests\Fixtures\Agents\ProviderOptionsWithToolsAgent;
+use Tests\Fixtures\Agents\StructuredAgent;
 
 beforeEach(function (): void {
     config(['ai.providers.groq' => [
@@ -291,3 +293,22 @@ test('streaming without a finish reason throws', function (): void {
 
     $this->collectStreamEvents();
 })->throws(StreamErrorException::class, 'The provider ended the stream without completing the step.');
+
+test('streaming sends the schema as instructions and leaves reasoning out of structured output', function (): void {
+    Http::fake(['*' => Http::response($this->ssePayload([
+        $this->chatChunk(['role' => 'assistant', 'content' => "<think>\nGold is {Au}."]),
+        $this->chatChunk(['content' => "\n</think>\n\n"]),
+        $this->chatChunk(['content' => '{"symbol":"Au"}']),
+        $this->chatChunkFinish('stop'),
+        '[DONE]',
+    ]))]);
+
+    $events = $this->collectStreamEvents(new StructuredAgent);
+
+    expect(end($events))
+        ->structured->toBe(['symbol' => 'Au'])
+        ->steps->last()->text->toBe('{"symbol":"Au"}');
+
+    Http::assertSent(fn (Request $request): bool => ! isset($request['response_format'])
+        && str_contains((string) $request['messages'][0]['content'], '"symbol"'));
+});

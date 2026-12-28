@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Approvals\Decisions;
+use Laravel\Ai\Approvals\PendingApproval;
 use Laravel\Ai\Enums\MessageStatus;
 use Laravel\Ai\Exceptions\ApprovalMismatchException;
 use Laravel\Ai\Exceptions\RateLimitedException;
@@ -885,6 +886,33 @@ test('a rejected resume of a structured agent returns a structured response', fu
     expect($rejected)->toBeInstanceOf(StructuredAgentResponse::class)
         ->and($rejected->structured)->toBe([]);
 });
+
+test('a remembered structured agent streams, pauses and resumes like it does when prompted', function (bool $approved, array $structured, string $content): void {
+    config(['ai.conversations.generate_title' => false]);
+
+    $pause = AgentResponse::fakeWithPendingApprovals([new PendingApproval('call_1', 'ApprovableNumberGenerator', [])]);
+
+    $pause->text = 'Let me pick one.';
+
+    RememberingStructuredApprovableAgent::fake([$pause, ['number' => 72]]);
+
+    $user = (object) ['id' => 1];
+
+    $paused = (new RememberingStructuredApprovableAgent)->forUser($user)->stream('Pick a number')->each(fn (): null => null);
+
+    expect($paused->structured)->toBe([]);
+
+    $resumed = (new RememberingStructuredApprovableAgent)
+        ->continue($paused->conversationId, $user)
+        ->stream(Decisions::from(['call_1' => $approved]))
+        ->each(fn (): null => null);
+
+    expect($resumed->structured)->toBe($structured)
+        ->and(DB::table('agent_conversation_messages')->where('role', 'assistant')->value('content'))->toBe($content);
+})->with([
+    'approved' => [true, ['number' => 72], '{"number":72}'],
+    'rejected' => [false, [], 'Let me pick one.'],
+]);
 
 test('a wildcard rejection resume records the denial once, on the paused row', function (): void {
     Config::set('ai.conversations.generate_title', false);
