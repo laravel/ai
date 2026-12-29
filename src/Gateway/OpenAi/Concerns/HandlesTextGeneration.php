@@ -272,7 +272,7 @@ trait HandlesTextGeneration
                         $toolCall = new ToolCall(
                             $call['id'],
                             $call['name'],
-                            json_decode($call['arguments'] ?? '{}', true) ?? [],
+                            $call['arguments'] ?? '',
                             $call['call_id'] ?? null,
                             $call['reasoning_id'] ?? null,
                             $call['reasoning_summary'] ?? null,

@@ -53,7 +53,7 @@ trait ParsesTextResponses
         $mappedToolCalls = array_map(fn (array $toolCall): ToolCall => new ToolCall(
             $toolCall['id'] ?? '',
             $toolCall['function']['name'] ?? '',
-            json_decode($toolCall['function']['arguments'] ?? '{}', true) ?? [],
+            $toolCall['function']['arguments'] ?? '',
             $toolCall['id'] ?? null,
         ), $rawToolCalls);
 

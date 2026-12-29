@@ -15,6 +15,7 @@ use Laravel\Ai\Streaming\Events\TextDelta;
 use Laravel\Ai\Streaming\Events\TextEnd;
 use Laravel\Ai\Streaming\Events\TextStart;
 use Laravel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
+use Laravel\Ai\Streaming\Events\ToolResult as ToolResultEvent;
 use Tests\Fixtures\Agents\ProviderOptionsWithToolsAgent;
 use Tests\Fixtures\Agents\StoredToolAgent;
 use Tests\Fixtures\Tools\FixedNumberGenerator;
@@ -271,6 +272,29 @@ describe('tool calls', function (): void {
             ['delta', 'call_1', '{"see'],
             ['error', 'call_1', '{"see'],
         ]);
+    });
+
+    test('streaming fails a tool call whose input is malformed instead of running it', function (): void {
+        Http::fake([
+            'generativelanguage.googleapis.com/*' => Http::sequence()
+                ->push(...geminiStream([
+                    $this->stepStart(0, ['type' => 'function_call', 'id' => 'call_1', 'name' => 'FixedNumberGenerator']),
+                    $this->argumentsDelta(0, '{"see'),
+                    $this->stepStop(0),
+                    $this->interactionCompleted([], 'requires_action'),
+                ]))
+                ->push(...geminiStream([
+                    $this->stepDelta(0, 'text', 'Sorry'),
+                    $this->interactionCompleted(),
+                ])),
+        ]);
+
+        $events = $this->collectStreamEvents(agent: new ProviderOptionsWithToolsAgent);
+
+        $result = collect($events)->whereInstanceOf(ToolResultEvent::class)->sole();
+
+        expect($result->successful)->toBeFalse()
+            ->and($result->error)->toContain('not a valid JSON object');
     });
 
     test('streamed argument deltas are replayed to gemini as an object', function (): void {

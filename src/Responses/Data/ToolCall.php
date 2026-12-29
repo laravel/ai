@@ -7,16 +7,34 @@ use JsonSerializable;
 
 class ToolCall implements Arrayable, JsonSerializable
 {
+    public array $arguments;
+
+    /**
+     * The arguments as the model wrote them, when they are not a JSON object.
+     */
+    public ?string $malformedArguments = null;
+
+    /**
+     * @param  array<string, mixed>|string  $arguments
+     */
     public function __construct(
         public string $id,
         public string $name,
-        public array $arguments,
+        array|string $arguments,
         public ?string $resultId = null,
         public ?string $reasoningId = null,
         public ?array $reasoningSummary = null,
         public ?string $reasoningEncryptedContent = null,
         public ?string $thoughtSignature = null,
-    ) {}
+    ) {
+        $decoded = is_string($arguments) ? json_decode(blank($arguments) ? '{}' : $arguments, true) : $arguments;
+
+        $this->arguments = is_array($decoded) ? $decoded : [];
+
+        if (is_string($arguments) && ! is_array($decoded) && trim($arguments) !== 'null') {
+            $this->malformedArguments = $arguments;
+        }
+    }
 
     /**
      * Reconstruct an instance from a previously serialized toArray() payload.

@@ -72,18 +72,6 @@ trait ParsesTextResponses
     }
 
     /**
-     * Parse tool call arguments, handling both array and JSON string formats.
-     */
-    protected function parseToolArguments(mixed $arguments): array
-    {
-        if (is_array($arguments)) {
-            return $arguments;
-        }
-
-        return json_decode($arguments ?? '{}', true) ?? [];
-    }
-
-    /**
      * Map an Ollama tool call to a tool call.
      */
     protected function mapToolCall(array $toolCall): ToolCall
@@ -93,7 +81,7 @@ trait ParsesTextResponses
         return new ToolCall(
             id: $id,
             name: $toolCall['function']['name'] ?? '',
-            arguments: $this->parseToolArguments($toolCall['function']['arguments'] ?? []),
+            arguments: $toolCall['function']['arguments'] ?? [],
             resultId: $toolCall['id'] ?? null,
         );
     }

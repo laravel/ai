@@ -679,7 +679,7 @@ class TextGenerationLoop
         $toolResults = [];
 
         foreach ($resolved as [$toolCall, $tool]) {
-            if (! $tool instanceof AgentTool || $isFinalStep) {
+            if (! $tool instanceof AgentTool || $isFinalStep || $toolCall->malformedArguments !== null) {
                 $toolResults[] = $this->withRepairSetting(
                     $options, fn (): ToolResult => $this->resolvedToolResult($toolCall, $tool, $isFinalStep, $tools, $context),
                 );
@@ -846,6 +846,7 @@ class TextGenerationLoop
     {
         return $this->recordedToolResult(match (true) {
             ! $tool instanceof Tool && $this->repairsToolCalls => $this->toolResult($toolCall, "Tool '{$toolCall->name}' does not exist. Available tools: {$this->availableToolNames($tools)}.", failed: true),
+            $toolCall->malformedArguments !== null => $this->toolResult($toolCall, 'The tool call was not executed because its arguments are not a valid JSON object: '.Str::limit($toolCall->malformedArguments, 500), failed: true),
             $isFinalStep => $this->toolResult($toolCall, 'The agent reached its maximum number of steps without running this tool call.', failed: true),
             default => $this->executedToolResult($toolCall, $tool, $context),
         }, $context);
@@ -919,7 +920,7 @@ class TextGenerationLoop
             $tool = $this->findTool($toolCall->name, $tools);
             $toolCall = $this->withModelArguments($toolCall, $tool);
 
-            $approval = $tool instanceof Tool ? $this->approvalForTool($tool, $toolCall) : null;
+            $approval = $tool instanceof Tool && $toolCall->malformedArguments === null ? $this->approvalForTool($tool, $toolCall) : null;
 
             if ($approval instanceof Approval) {
                 $pendingApprovals->push($this->pendingApproval($toolCall, $approval));
@@ -1063,7 +1064,7 @@ class TextGenerationLoop
      */
     protected function withModelArguments(ToolCall $toolCall, ?Tool $tool): ToolCall
     {
-        if (! $tool instanceof RequiresInput) {
+        if (! $tool instanceof RequiresInput || $toolCall->malformedArguments !== null) {
             return $toolCall;
         }
 

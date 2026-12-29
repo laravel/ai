@@ -226,7 +226,7 @@ trait HandlesTextStreaming
         return array_map(fn (array $toolCall): ToolCall => new ToolCall(
             $toolCall['id'] ?? '',
             $toolCall['name'] ?? '',
-            json_decode($toolCall['arguments'] ?? '{}', true) ?? [],
+            $toolCall['arguments'] ?? '',
             $toolCall['id'] ?? null,
         ), array_values($toolCalls));
     }

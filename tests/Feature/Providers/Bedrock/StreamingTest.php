@@ -12,6 +12,7 @@ use Laravel\Ai\Streaming\Events\StreamStart;
 use Laravel\Ai\Streaming\Events\TextDelta;
 use Laravel\Ai\Streaming\Events\TextEnd;
 use Laravel\Ai\Streaming\Events\TextStart;
+use Laravel\Ai\Streaming\Events\ToolResult as ToolResultEvent;
 use Tests\Fixtures\Tools\FixedNumberGenerator;
 
 describe('text streaming', function (): void {
@@ -135,6 +136,39 @@ describe('text streaming', function (): void {
             ['delta', 't1', '{"sta'],
             ['error', 't1', '{"sta'],
         ]);
+    });
+
+    test('streaming fails a tool call whose input is malformed instead of running it', function (): void {
+        $mock = new MockHandler([
+            new Result(['stream' => [
+                $this->contentBlockStart(0, ['toolUse' => ['toolUseId' => 't1', 'name' => 'FixedNumberGenerator']]),
+                $this->contentBlockDelta(0, ['toolUse' => ['input' => '{"sta']]),
+                $this->contentBlockStop(0),
+                $this->messageStop('tool_use'),
+            ]]),
+            new Result(['stream' => [
+                $this->contentBlockStart(0),
+                $this->contentBlockDelta(0, ['text' => 'Sorry']),
+                $this->contentBlockStop(0),
+                $this->messageStop('end_turn'),
+            ]]),
+        ]);
+
+        $events = iterator_to_array(
+            (new TextGenerationLoop($this->gatewayWithClient($this->bedrockClient($mock))))->stream(
+                'inv-1',
+                $this->bedrockProvider(),
+                'anthropic.claude-opus-4-7-v1:0',
+                null,
+                tools: [new FixedNumberGenerator],
+            ),
+            preserve_keys: false,
+        );
+
+        $result = collect($events)->whereInstanceOf(ToolResultEvent::class)->sole();
+
+        expect($result->successful)->toBeFalse()
+            ->and($result->error)->toContain('not a valid JSON object');
     });
 
     test('streaming round-trips reasoning block on follow-up tool step', function (): void {

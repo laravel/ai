@@ -196,7 +196,7 @@ trait ParsesTextResponses
             return new ToolCall(
                 $id,
                 $step['name'] ?? '',
-                $this->decodeArguments($step['arguments'] ?? []),
+                $step['arguments'] ?? [],
                 $id,
                 thoughtSignature: $thoughtSignature,
             );

@@ -234,6 +234,34 @@ describe('tool calls', function (): void {
         ]);
     });
 
+    test('streaming fails a tool call whose input is malformed instead of running it', function (): void {
+        Http::fake([
+            'api.anthropic.com/*' => Http::sequence([
+                Http::response($this->ssePayload([
+                    $this->messageStart(),
+                    $this->contentBlockStart(0, ['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'FixedNumberGenerator', 'input' => '']),
+                    $this->contentBlockDelta(0, ['type' => 'input_json_delta', 'partial_json' => '{"sta']),
+                    $this->contentBlockStop(0),
+                    $this->messageDelta('tool_use', 5),
+                ])),
+                Http::response($this->ssePayload([
+                    $this->messageStart(),
+                    $this->contentBlockStart(0, ['type' => 'text', 'text' => '']),
+                    $this->contentBlockDelta(0, ['type' => 'text_delta', 'text' => 'Sorry']),
+                    $this->contentBlockStop(0),
+                    $this->messageDelta('end_turn', 10),
+                ])),
+            ]),
+        ]);
+
+        $events = $this->collectStreamEvents(agent: new ProviderOptionsWithToolsAgent);
+
+        $result = collect($events)->whereInstanceOf(ToolResultEvent::class)->sole();
+
+        expect($result->successful)->toBeFalse()
+            ->and($result->error)->toContain('not a valid JSON object');
+    });
+
     test('streaming reuses the code execution container on the follow up request', function (): void {
         Http::fake([
             'api.anthropic.com/*' => Http::sequence([
