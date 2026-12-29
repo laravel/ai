@@ -53,6 +53,26 @@ test('embeddings response is correctly parsed', function (): void {
         ->and($response->usage->inputTokens)->toBe(10);
 });
 
+test('embeddings are returned in input order even when the response is shuffled', function (): void {
+    Http::fake(['*' => Http::response([
+        'object' => 'list',
+        'data' => [
+            ['object' => 'embedding', 'index' => 2, 'embedding' => [0.7, 0.8, 0.9]],
+            ['object' => 'embedding', 'index' => 0, 'embedding' => [0.1, 0.2, 0.3]],
+            ['object' => 'embedding', 'index' => 1, 'embedding' => [0.4, 0.5, 0.6]],
+        ],
+        'usage' => ['prompt_tokens' => 30],
+    ])]);
+
+    $response = Ai::instance('openrouter')->embeddings(['Hello', 'World', 'Again']);
+
+    expect($response->embeddings)->toBe([
+        [0.1, 0.2, 0.3],
+        [0.4, 0.5, 0.6],
+        [0.7, 0.8, 0.9],
+    ]);
+});
+
 test('embeddings expose provider specific usage from the raw response', function (): void {
     Http::fake(['*' => Http::response([
         'object' => 'list',

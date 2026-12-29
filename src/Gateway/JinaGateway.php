@@ -50,7 +50,7 @@ class JinaGateway implements EmbeddingGateway, RerankingGateway
 
         $data = $response->json();
 
-        $embeddings = (new Collection($data['data']))->pluck('embedding')->all();
+        $embeddings = (new Collection($data['data']))->sortBy('index')->pluck('embedding')->all();
 
         return (new EmbeddingsResponse(
             $embeddings,

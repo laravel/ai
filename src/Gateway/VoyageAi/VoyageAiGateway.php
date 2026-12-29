@@ -48,7 +48,7 @@ class VoyageAiGateway implements EmbeddingGateway, RerankingGateway
         $data = $response->json();
 
         return (new EmbeddingsResponse(
-            (new Collection($data['data']))->pluck('embedding')->all(),
+            (new Collection($data['data']))->sortBy('index')->pluck('embedding')->all(),
             new Usage($data['usage']['total_tokens'] ?? 0),
             new Meta($provider->name(), $model),
         ))->withRawResponse($response);
