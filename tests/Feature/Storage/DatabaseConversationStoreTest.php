@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use JMac\Testing\Double;
 use Laravel\Ai\Approvals\Decision;
 use Laravel\Ai\Approvals\Decisions;
@@ -48,6 +49,7 @@ use Tests\Fixtures\Agents\RememberingAskingAgent;
 use Tests\Fixtures\Agents\RememberingAssistantAgent;
 use Tests\Fixtures\Agents\RememberingToolUsingAgent;
 use Tests\Fixtures\Agents\ToolUsingAgent;
+use Tests\Fixtures\ConversationStores\UlidConversationStore;
 
 test('it writes conversations to the default tables', function (): void {
     $store = new DatabaseConversationStore;
@@ -55,6 +57,12 @@ test('it writes conversations to the default tables', function (): void {
     $conversationId = $store->storeConversation('user', 1, 'Hello');
 
     expect(DB::table('agent_conversations')->where('id', $conversationId)->where('title', 'Hello')->exists())->toBeTrue();
+});
+
+test('it stores a conversation without a given id under the id the store generates', function (): void {
+    $conversationId = (new UlidConversationStore)->storeConversation('user', 1, 'Hello');
+
+    expect(Str::isUlid($conversationId))->toBeTrue();
 });
 
 test('it writes to overridden table names from config', function (): void {

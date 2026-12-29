@@ -155,6 +155,30 @@ $response = (new SalesCoach)->continue($conversationId, as: $user)->prompt('Tell
 abort_unless(resolve(ConversationStore::class)->conversationBelongsTo($conversationId, $user->getMorphClass(), $user->getKey()), 403);
 ```
 
+Conversations and messages use UUIDv7 keys. To choose other IDs, extend `DatabaseConversationStore` and bind it as the `ConversationStore`. IDs must fit 36 characters and sort as strings in creation order:
+
+```php
+use Illuminate\Support\Str;
+use Laravel\Ai\Storage\DatabaseConversationStore;
+
+class UlidConversationStore extends DatabaseConversationStore
+{
+    public function newConversationId(): string
+    {
+        return (string) Str::ulid();
+    }
+
+    protected function newMessageId(): string
+    {
+        return (string) Str::ulid();
+    }
+}
+
+$this->app->singleton(ConversationStore::class, fn () => new UlidConversationStore(
+    config('ai.conversations.connection'),
+));
+```
+
 ### Structured Output
 
 ```php
