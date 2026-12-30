@@ -27,14 +27,16 @@ trait ParsesTextResponses
      */
     protected function validateTextResponse(array $data): void
     {
-        if (! $data || isset($data['error'])) {
+        $error = $data['error'] ?? $data['choices'][0]['error'] ?? null;
+
+        if (! $data || $error !== null) {
             $message = sprintf(
                 'OpenRouter Error: [%s] %s',
-                $data['error']['type'] ?? $data['error']['code'] ?? 'unknown',
-                $data['error']['message'] ?? 'Unknown OpenRouter error.',
+                $error['type'] ?? $error['code'] ?? 'unknown',
+                $error['message'] ?? 'Unknown OpenRouter error.',
             );
 
-            $code = $data['error']['code'] ?? null;
+            $code = $error['code'] ?? null;
 
             if ($code === 429) {
                 throw new RateLimitedException($message);

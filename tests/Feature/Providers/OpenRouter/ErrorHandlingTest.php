@@ -85,3 +85,22 @@ test('overloaded error in 200 response throws provider overloaded exception', fu
 
     (new AssistantAgent)->prompt('Hello', provider: 'openrouter');
 })->throws(ProviderOverloadedException::class, 'OpenRouter Error: [502]');
+
+test('overloaded error on the choice of a 200 response throws provider overloaded exception', function (): void {
+    Http::fake(['openrouter.ai/*' => Http::response([
+        'id' => 'gen-abc123',
+        'object' => 'chat.completion',
+        'model' => 'anthropic/claude-sonnet-4.6',
+        'choices' => [[
+            'index' => 0,
+            'message' => ['role' => 'assistant', 'content' => 'Partial'],
+            'finish_reason' => 'error',
+            'error' => [
+                'code' => 502,
+                'message' => 'Provider disconnected mid-stream',
+            ],
+        ]],
+    ])]);
+
+    (new AssistantAgent)->prompt('Hello', provider: 'openrouter');
+})->throws(ProviderOverloadedException::class, 'OpenRouter Error: [502] Provider disconnected mid-stream');
