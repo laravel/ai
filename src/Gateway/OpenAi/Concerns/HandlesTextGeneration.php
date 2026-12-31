@@ -44,6 +44,7 @@ trait HandlesTextGeneration
         $toolCalls = [];
         $pendingToolCalls = [];
         $reasoningItems = [];
+        $outputItems = [];
         $usage = null;
         $responseData = [];
 
@@ -161,6 +162,11 @@ trait HandlesTextGeneration
                 }
 
                 continue;
+            }
+
+            if ($type === 'response.output_item.done' && isset($data['item']['type'])) {
+                $index = (int) ($data['output_index'] ?? count($outputItems));
+                $outputItems[$index] = $data['item'];
             }
 
             if ($type === 'response.output_item.done' && ($data['item']['type'] ?? '') === 'reasoning') {
@@ -307,6 +313,11 @@ trait HandlesTextGeneration
 
         if ($responseData === []) {
             return null;
+        }
+
+        if (($responseData['status'] ?? null) === 'completed' && empty($responseData['output'])) {
+            ksort($outputItems);
+            $responseData['output'] = array_values($outputItems);
         }
 
         return new StepResponse(

@@ -163,6 +163,39 @@ test('streaming handles tool calls', function (): void {
         ->and($streamEnd->usage->outputTokens)->toBe(15);
 });
 
+test('streaming replays completed items when the final output is empty', function (): void {
+    config(['ai.providers.openai.store' => false]);
+
+    $reasoning = ['type' => 'reasoning', 'id' => 'rs_1', 'summary' => [], 'encrypted_content' => 'encrypted'];
+    $call = ['type' => 'function_call', 'status' => 'completed', 'id' => 'fc_1', 'call_id' => 'call_1', 'name' => 'FixedNumberGenerator', 'arguments' => '{}'];
+
+    Http::fakeSequence('api.openai.com/*')
+        ->push($this->ssePayload([
+            $this->responseCreated(),
+            [...$this->outputItemAdded('fc_1', 'call_1', 'FixedNumberGenerator'), 'output_index' => 1],
+            [...$this->functionCallArgumentsDone('fc_1', '{}'), 'output_index' => 1],
+            ['type' => 'response.output_item.done', 'output_index' => 1, 'item' => $call],
+            ['type' => 'response.output_item.done', 'output_index' => 0, 'item' => $reasoning],
+            $this->responseCompleted(10, 5, output: []),
+        ]))
+        ->push($this->ssePayload([
+            $this->responseCreated(),
+            $this->outputTextDelta('72019'),
+            $this->outputTextDone('72019'),
+            ['type' => 'response.output_item.done', 'output_index' => 0, 'item' => ['type' => 'message', 'status' => 'completed']],
+            $this->responseCompleted(20, 10, output: []),
+        ]));
+
+    $events = $this->collectStreamEvents(agent: new ProviderOptionsWithToolsAgent);
+
+    Http::assertSentCount(2);
+    expect(array_slice(Http::recorded()[1][0]['input'], -3))->toBe([
+        $reasoning,
+        $call,
+        ['type' => 'function_call_output', 'call_id' => 'call_1', 'output' => '72019'],
+    ])->and(last($events)->reason)->toBe(FinishReason::Stop->value);
+});
+
 test('streaming runs tool calls that other output items follow', function (array $trailingItem): void {
     Http::fake([
         'api.openai.com/*' => Http::sequence([
@@ -401,7 +434,11 @@ test('streaming failed response without usage reports none', function (): void {
 test('streaming without a terminal response throws', function (): void {
     Http::fake([
         'api.openai.com/*' => Http::response(
-            body: $this->ssePayload([$this->responseCreated(), $this->outputTextDelta('Partial')]),
+            body: $this->ssePayload([
+                $this->responseCreated(),
+                $this->outputTextDelta('Partial'),
+                ['type' => 'response.output_item.done', 'output_index' => 0, 'item' => ['type' => 'message', 'status' => 'completed']],
+            ]),
             status: 200,
             headers: ['Content-Type' => 'text/event-stream'],
         ),
