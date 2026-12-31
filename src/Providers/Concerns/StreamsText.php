@@ -62,6 +62,7 @@ trait StreamsText
                     $tools = $this->resolveTools($prompt);
                     $approval = $this->resumableApprovalFor($prompt, $messages, $tools);
                     $recordApprovalResults = $this->approvalResultRecorderFor($prompt, $approval, $resolvedApprovalResults);
+                    $claimApprovals = $this->approvalClaimerFor($prompt, $approval);
 
                     // Validate eagerly so a mismatch throws before the stream begins, then thread the result into stream() so it isn't re-validated there...
                     $validatedApproval = $approval !== null
@@ -73,7 +74,7 @@ trait StreamsText
                     // The response owns the "has anything reached the consumer" flag so this failure check and the caller's failover decision can never drift apart...
                     $streamable = new StreamableAgentResponse(
                         $invocationId,
-                        function () use ($invocationId, $prompt, $agent, $messages, $tools, $approval, $recordApprovalResults, $validatedApproval, &$streamable) {
+                        function () use ($invocationId, $prompt, $agent, $messages, $tools, $approval, $recordApprovalResults, $claimApprovals, $validatedApproval, &$streamable) {
                             $this->events->dispatch(new StreamingAgent($invocationId, $prompt));
 
                             try {
@@ -91,6 +92,7 @@ trait StreamsText
                                     $recordApprovalResults,
                                     $validatedApproval,
                                     $this->runContextFor($invocationId, $prompt),
+                                    $claimApprovals,
                                 ) as $event) {
                                     if ($event instanceof ToolApprovalRequest) {
                                         $this->throwIfNotResumable($prompt);
