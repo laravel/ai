@@ -538,6 +538,41 @@ describe('hydrating useChat from stored messages', function (): void {
             ->and($ui[0]['parts'][0])->not->toHaveKeys(['output', 'approval']);
     });
 
+    test('a failed tool call hydrates as output-error and stays failed on the way back', function (): void {
+        $ui = Vercel::toUiMessages([
+            new ConversationMessage([
+                'id' => 'msg-2',
+                'role' => 'assistant',
+                'content' => null,
+                'steps' => [['tool_calls' => [['id' => 'call-1', 'name' => 'RefundOrder', 'arguments' => ['order' => 1], 'result' => 'The payment service is down.', 'failed' => true]]]],
+            ]),
+        ]);
+
+        expect($ui[0]['parts'])->toBe([[
+            'type' => 'tool-RefundOrder',
+            'toolCallId' => 'call-1',
+            'state' => 'output-error',
+            'input' => ['order' => 1],
+            'errorText' => 'The payment service is down.',
+        ]]);
+
+        $result = Vercel::fromUiMessages($ui)[1]->toolResults->sole();
+
+        expect($result->failed)->toBeTrue()
+            ->and($result->error())->toBe('The payment service is down.');
+    });
+
+    test('a failed tool result message hydrates as output-error', function (): void {
+        $ui = Vercel::toUiMessages([
+            new AssistantMessage('', collect([new ToolCall('call-1', 'RefundOrder', ['order' => 1])])),
+            new ToolResultMessage(collect([new ToolResult('call-1', 'RefundOrder', ['order' => 1], 'The payment service is down.', failed: true)])),
+        ]);
+
+        expect($ui[0]['parts'][0]['state'])->toBe('output-error')
+            ->and($ui[0]['parts'][0]['errorText'])->toBe('The payment service is down.')
+            ->and($ui[0]['parts'][0])->not->toHaveKey('output');
+    });
+
     test('assistant and tool result message objects pair into settled tool parts', function (): void {
         $ui = Vercel::toUiMessages([
             new AssistantMessage('', collect([new ToolCall('call-1', 'getWeather', ['city' => 'Lisbon'])])),

@@ -54,7 +54,7 @@ class Vercel
         foreach ($messages as $message) {
             if ($message instanceof ToolResultMessage) {
                 foreach ($message->toolResults as $toolResult) {
-                    static::applyUiToolOutput($result, $partRefs, $toolResult->id, $toolResult->result, $toolResult->denied);
+                    static::applyUiToolOutput($result, $partRefs, $toolResult->id, $toolResult->result, $toolResult->denied, $toolResult->failed);
                 }
 
                 continue;
@@ -82,7 +82,7 @@ class Vercel
 
             if ($message instanceof ConversationMessage) {
                 foreach ($message->tool_results ?? [] as $toolResult) {
-                    static::applyUiToolOutput($result, $partRefs, $toolResult['id'], $toolResult['result'] ?? null, $toolResult['denied'] ?? false);
+                    static::applyUiToolOutput($result, $partRefs, $toolResult['id'], $toolResult['result'] ?? null, $toolResult['denied'] ?? false, $toolResult['failed'] ?? false);
 
                     if (isset($toolResult['data']) && ! ($toolResult['denied'] ?? false) && isset($partRefs[$toolResult['id']])) {
                         $result[$partRefs[$toolResult['id']][0]]['parts'][] = static::toolDataPart($toolResult['id'], $toolResult['data']);
@@ -160,7 +160,7 @@ class Vercel
      * @param  array<int, array<string, mixed>>  $result
      * @param  array<string, array{int, int}>  $partRefs
      */
-    protected static function applyUiToolOutput(array &$result, array $partRefs, string $id, mixed $output, bool $denied): void
+    protected static function applyUiToolOutput(array &$result, array $partRefs, string $id, mixed $output, bool $denied, bool $failed): void
     {
         if (! isset($partRefs[$id])) {
             return;
@@ -168,11 +168,17 @@ class Vercel
 
         [$message, $part] = $partRefs[$id];
 
-        $result[$message]['parts'][$part]['state'] = $denied ? 'output-denied' : 'output-available';
+        $result[$message]['parts'][$part]['state'] = match (true) {
+            $denied => 'output-denied',
+            $failed => 'output-error',
+            default => 'output-available',
+        };
 
         unset($result[$message]['parts'][$part]['approval']);
 
-        if (! $denied) {
+        if ($failed && ! $denied) {
+            $result[$message]['parts'][$part]['errorText'] = is_string($output) ? $output : 'The tool call failed.';
+        } elseif (! $denied) {
             $result[$message]['parts'][$part]['output'] = $output;
         }
     }
@@ -319,6 +325,7 @@ class Vercel
                 arguments: is_array($part['input'] ?? null) ? $part['input'] : [],
                 result: $part['output'] ?? $part['errorText'] ?? null,
                 denied: ($part['state'] ?? null) === 'output-denied',
+                failed: ($part['state'] ?? null) === 'output-error',
             ))
             ->values();
     }
