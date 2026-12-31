@@ -12,8 +12,10 @@ trait ResolvesAudioFilenames
      */
     protected function audioFilename(TranscribableAudio $audio): string
     {
-        if ($audio instanceof HasName && $audio->name()) {
-            return $audio->name();
+        $name = $audio instanceof HasName ? (string) $audio->name() : '';
+
+        if (pathinfo($name, PATHINFO_EXTENSION) !== '') {
+            return $name;
         }
 
         $extension = match ($audio->mimeType()) {

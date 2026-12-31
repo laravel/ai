@@ -57,6 +57,15 @@ test('transcription keeps the original filename of an uploaded file', function (
     Http::assertSent(fn (Request $request): bool => str_contains($request->body(), 'filename="meeting.webm"'));
 });
 
+test('transcription derives the filename from the mime type when the uploaded name has no extension', function (): void {
+    Http::fake(['*' => fakeOpenAiTranscriptionResponse()]);
+
+    Transcription::fromUpload(new UploadedFile(__DIR__.'/../../../Fixtures/audio.mp3', 'blob', 'audio/webm'))
+        ->generate(provider: 'openai');
+
+    Http::assertSent(fn (Request $request): bool => str_contains($request->body(), 'filename="audio.webm"'));
+});
+
 test('transcription uses gpt-transcribe by default', function (): void {
     Http::fake(['*' => fakeOpenAiTranscriptionResponse()]);
 
