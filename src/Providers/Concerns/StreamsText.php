@@ -52,7 +52,7 @@ trait StreamsText
 
                     $messages = $this->withoutForeignReplayBlocks([
                         ...($prompt->messages ?? []),
-                        ...($agent instanceof Conversational ? $agent->messages() : []),
+                        ...($prompt->rememberedMessages() ?? ($agent instanceof Conversational ? $agent->messages() : [])),
                     ]);
 
                     if (! $prompt->hasApprovalDecisions()) {

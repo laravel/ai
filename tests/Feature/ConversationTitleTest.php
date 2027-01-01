@@ -1,5 +1,8 @@
 <?php
 
+use GuzzleHttp\Promise\PromiseInterface;
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -52,6 +55,52 @@ test('a title agent bound in the container titles the conversation', function ()
 
     Event::assertDispatched(AgentPrompted::class, fn (AgentPrompted $event): bool => $event->prompt->agent instanceof SupportTitleAgent
         && $event->prompt->model === 'llama-3.1-8b-instant');
+});
+
+test('a conversation carries its shortened prompt as its title until the run has been stored', function (): void {
+    $inFlight = [];
+
+    Http::fake(function () use (&$inFlight): PromiseInterface {
+        $inFlight[] = [Conversation::value('title'), DB::table('agent_conversation_messages')->orderBy('id')->pluck('role')->all()];
+
+        return fakeGroqResponse(count($inFlight) === 1 ? 'Hello there.' : 'Greeting Conversation');
+    });
+
+    $message = str_repeat('word ', 30);
+
+    $shortened = Str::limit($message, 100, preserveWords: true);
+
+    expect(titleOfConversationStartedWith($message))->toBe('Greeting Conversation')
+        ->and($inFlight)->toBe([[$shortened, ['user']], [$shortened, ['user', 'assistant']]]);
+});
+
+test('a run that fails before any step keeps the shortened prompt as its title without a title run', function (): void {
+    Http::fakeSequence()
+        ->push(status: 400)
+        ->pushResponse(fakeGroqResponse('Greeting Conversation'));
+
+    $message = str_repeat('word ', 30);
+
+    expect(fn (): string => titleOfConversationStartedWith($message))->toThrow(RequestException::class);
+
+    expect(Conversation::value('title'))->toBe(Str::limit($message, 100, preserveWords: true));
+
+    Http::assertSentCount(1);
+});
+
+test('a turn that continues a conversation leaves its title alone', function (): void {
+    RememberingAssistantAgent::fake(['First answer', 'Second answer']);
+    ConversationTitleAgent::fake(['Greeting Conversation', 'Another Title']);
+
+    $user = (object) ['id' => 1];
+
+    $first = (new RememberingAssistantAgent)->forUser($user)->prompt('Hello');
+
+    (new RememberingAssistantAgent)->continue($first->conversationId, as: $user)->prompt('Again');
+
+    expect(Conversation::find($first->conversationId)->title)->toBe('Greeting Conversation');
+
+    ConversationTitleAgent::assertNotPrompted('Again');
 });
 
 test('a failed title run falls back to the message', function (): void {

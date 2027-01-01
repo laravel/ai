@@ -47,6 +47,13 @@ class AgentPrompt extends Prompt
     protected ?RunContext $runContext = null;
 
     /**
+     * The remembered history read before the prompt was stored, or null when the run reads it from the agent.
+     *
+     * @var array<array-key, Message>|null
+     */
+    protected ?array $rememberedMessages = null;
+
+    /**
      * @param  bool  $isFinalAttempt  Whether the caller has run out of providers to retry this prompt against.
      */
     public function __construct(
@@ -203,6 +210,30 @@ class AgentPrompt extends Prompt
     public function runContext(): ?RunContext
     {
         return $this->runContext;
+    }
+
+    /**
+     * Set the remembered history the run sends in place of reading it from the agent.
+     *
+     * @internal
+     *
+     * @param  array<array-key, Message>|null  $messages
+     */
+    public function setRememberedMessages(?array $messages): void
+    {
+        $this->rememberedMessages = $messages;
+    }
+
+    /**
+     * The remembered history the run sends in place of reading it from the agent, if it was read ahead.
+     *
+     * @internal
+     *
+     * @return array<array-key, Message>|null
+     */
+    public function rememberedMessages(): ?array
+    {
+        return $this->rememberedMessages;
     }
 
     /**
