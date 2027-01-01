@@ -3,6 +3,7 @@
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Exceptions\ProviderOverloadedException;
 use Laravel\Ai\Exceptions\RateLimitedException;
@@ -45,6 +46,24 @@ test('transcription request posts to correct endpoint', function (): void {
 
     Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.openai.com/v1/audio/transcriptions'
         && str_contains($request->header('Content-Type')[0] ?? '', 'multipart/form-data'));
+});
+
+test('transcription keeps the original filename of an uploaded file', function (): void {
+    Http::fake(['*' => fakeOpenAiTranscriptionResponse()]);
+
+    Transcription::fromUpload(UploadedFile::fake()->createWithContent('meeting.webm', 'fake-audio')->mimeType('video/webm'))
+        ->generate(provider: 'openai');
+
+    Http::assertSent(fn (Request $request): bool => str_contains($request->body(), 'filename="meeting.webm"'));
+});
+
+test('transcription derives the filename from the mime type when the uploaded name has no extension', function (): void {
+    Http::fake(['*' => fakeOpenAiTranscriptionResponse()]);
+
+    Transcription::fromUpload(new UploadedFile(__DIR__.'/../../../Fixtures/audio.mp3', 'blob', 'audio/webm'))
+        ->generate(provider: 'openai');
+
+    Http::assertSent(fn (Request $request): bool => str_contains($request->body(), 'filename="audio.webm"'));
 });
 
 test('transcription uses gpt-transcribe by default', function (): void {

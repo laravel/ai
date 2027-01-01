@@ -3,7 +3,6 @@
 namespace Laravel\Ai\Files;
 
 use Illuminate\Contracts\Support\Arrayable;
-use Illuminate\Http\UploadedFile;
 use InvalidArgumentException;
 use JsonSerializable;
 use Laravel\Ai\Contracts\Files\StorableFile;
@@ -23,17 +22,6 @@ class Base64Audio extends Audio implements Arrayable, JsonSerializable, Storable
         }
 
         $this->mime = $mimeType;
-    }
-
-    /**
-     * Create a new instance from an uploaded file.
-     */
-    public static function fromUpload(UploadedFile $file, ?string $mimeType = null): self
-    {
-        return new self(
-            base64_encode($file->getContent()),
-            mimeType: $mimeType ?? $file->getClientMimeType(),
-        );
     }
 
     /**
