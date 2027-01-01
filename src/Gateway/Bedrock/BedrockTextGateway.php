@@ -474,18 +474,17 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
                     $textId = '';
                 } elseif ($currentBlockType === 'toolUse' && isset($pendingToolCalls[$index])) {
                     $pending = $pendingToolCalls[$index];
-                    $arguments = json_decode($pending['input'] !== '' ? $pending['input'] : '{}', true) ?? [];
 
                     if ($structured && $pending['name'] === self::STRUCTURED_OUTPUT_TOOL) {
-                        $structuredOutput = json_encode($arguments);
+                        $structuredOutput = json_encode(json_decode($pending['input'] ?: '{}', true) ?? []);
                     } else {
-                        $toolCall = new ToolCall($pending['id'], $pending['name'], $arguments);
+                        $toolCall = new ToolCall($pending['id'], $pending['name'], $pending['input']);
                         $toolCalls[] = $toolCall;
                         $responseContent[] = [
                             'toolUse' => [
                                 'toolUseId' => $toolCall->id,
                                 'name' => $toolCall->name,
-                                'input' => $arguments,
+                                'input' => $toolCall->arguments,
                             ],
                         ];
 

@@ -328,22 +328,17 @@ trait HandlesTextStreaming
                     $reasoningId = '';
                 } elseif ($currentBlockType === 'tool_use' && isset($pendingToolCalls[$currentToolIndex])) {
                     $call = $pendingToolCalls[$currentToolIndex];
-                    $parsedArguments = json_decode($call['arguments'] ?: '{}', true) ?? [];
+                    $toolCall = new ToolCall($call['id'], $call['name'], $call['arguments'], $call['id']);
 
                     $index = $data['index'] ?? $currentToolIndex;
 
                     if (isset($responseContent[$index])) {
-                        $responseContent[$index]['input'] = $parsedArguments;
+                        $responseContent[$index]['input'] = $toolCall->arguments;
                     }
 
                     $toolCallEvent = (new ToolCallEvent(
                         $this->generateEventId(),
-                        new ToolCall(
-                            $call['id'],
-                            $call['name'],
-                            $parsedArguments,
-                            $call['id'],
-                        ),
+                        $toolCall,
                         time(),
                     ))->withInvocationId($invocationId);
 
@@ -405,7 +400,7 @@ trait HandlesTextStreaming
             }
         }
 
-        return $this->buildStepResponse(
+        $response = $this->buildStepResponse(
             content: array_values($responseContent),
             provider: $provider,
             model: $model,
@@ -414,6 +409,12 @@ trait HandlesTextStreaming
             structured: false,
             container: $container,
         );
+
+        $incomplete = collect($incompleteToolCalls)->map(fn (array $call): ToolCall => $call[0]->toolCall)->keyBy('id');
+
+        $response->toolCalls = array_map(fn (ToolCall $toolCall): ToolCall => $incomplete[$toolCall->id] ?? $toolCall, $response->toolCalls);
+
+        return $response;
     }
 
     /**

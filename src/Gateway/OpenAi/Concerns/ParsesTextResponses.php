@@ -247,7 +247,7 @@ trait ParsesTextResponses
                 $toolCalls[] = new ToolCall(
                     $item['id'] ?? '',
                     $item['name'] ?? '',
-                    json_decode($item['arguments'] ?? '{}', true) ?? [],
+                    $item['arguments'] ?? '',
                     $item['call_id'] ?? null,
                     $latestReasoning ? ($latestReasoning['id'] ?? null) : null,
                     $latestReasoning ? ($latestReasoning['summary'] ?? null) : null,

@@ -170,7 +170,7 @@ trait HandlesTextStreaming
             $toolCall = new ToolCall(
                 $pending['id'],
                 $pending['name'],
-                json_decode($pending['arguments'] ?: '{}', true) ?? [],
+                $pending['arguments'],
                 $pending['id'] ?: null,
             );
 

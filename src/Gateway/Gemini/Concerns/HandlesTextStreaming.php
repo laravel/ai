@@ -211,7 +211,13 @@ trait HandlesTextStreaming
 
         $cutOffSteps = array_filter($partialArguments, fn (string $arguments): bool => $this->wasCutOff($arguments, $finishReason));
 
-        $functionCallSteps = $this->extractFunctionCallSteps(array_values(array_diff_key($steps, $cutOffSteps)));
+        $calledSteps = array_diff_key($steps, $cutOffSteps);
+
+        foreach (array_intersect_key($partialArguments, $calledSteps) as $index => $arguments) {
+            $calledSteps[$index]['arguments'] = $arguments;
+        }
+
+        $functionCallSteps = $this->extractFunctionCallSteps(array_values($calledSteps));
 
         $steps = array_values($steps);
         $toolCalls = $this->mapToolCalls($functionCallSteps, $this->thoughtSignature($steps));
