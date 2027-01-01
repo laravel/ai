@@ -122,9 +122,15 @@ trait HandlesFailoverErrors
             return null;
         }
 
+        $maxSeconds = (int) config('ai.retry_after.max_seconds', 10);
+
+        if ($maxSeconds <= 0) {
+            return null;
+        }
+
         $retryAfter = $exception->response->header('Retry-After');
 
-        return ctype_digit($retryAfter) && (int) $retryAfter <= 10 ? (int) $retryAfter : null;
+        return ctype_digit($retryAfter) && (int) $retryAfter <= $maxSeconds ? (int) $retryAfter : null;
     }
 
     /**

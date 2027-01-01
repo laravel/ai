@@ -19,7 +19,7 @@ require_once __DIR__.'/Helpers.php';
 
 Dotenv\Dotenv::createImmutable(dirname(__DIR__), ['.env', '.env.testing'])->safeLoad();
 
-pest()->extend(TestCase::class)->in('Feature', 'Integration');
+pest()->extend(TestCase::class)->in('Feature', 'Integration', 'Unit/Gateway/Concerns/HandlesFailoverErrorsTest.php');
 pest()->use(VerifiesDoubles::class)->in('Feature', 'Integration', 'Unit');
 pest()->use(AnthropicHelpers::class)->group('provider-anthropic')->in('Feature/Providers/Anthropic');
 pest()->use(AzureOpenAiHelpers::class)->group('provider-azure')->in('Feature/Providers/AzureOpenAi');
