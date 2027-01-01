@@ -5,7 +5,7 @@ namespace Laravel\Ai\Gateway\Concerns;
 use Illuminate\Support\Collection;
 use Laravel\Ai\Approvals\Approval;
 use Laravel\Ai\Approvals\PendingApproval;
-use Laravel\Ai\Exceptions\AiException;
+use Laravel\Ai\Exceptions\ApprovalMismatchException;
 use Laravel\Ai\Messages\AssistantMessage;
 use Laravel\Ai\Messages\Message;
 use Laravel\Ai\Messages\ToolResultMessage;
@@ -15,21 +15,23 @@ use Laravel\Ai\Responses\Data\ToolResult;
 trait HandlesToolApprovals
 {
     /**
-     * Ensure tool calls can be unambiguously matched to individual approval decisions.
+     * Find the first tool call ID that cannot be matched to exactly one approval decision.
      *
      * @param  ToolCall[]  $toolCalls
      */
-    protected function ensureValidToolCallIds(array $toolCalls): void
+    protected function ambiguousToolCallId(array $toolCalls): ?string
     {
         $seen = [];
 
         foreach ($toolCalls as $toolCall) {
             if (trim($toolCall->id) === '' || $toolCall->id === '*' || isset($seen[$toolCall->id])) {
-                throw new AiException('Tool call IDs must be non-empty, unique within a turn, and may not be "*".');
+                return $toolCall->id;
             }
 
             $seen[$toolCall->id] = true;
         }
+
+        return null;
     }
 
     /**
@@ -53,7 +55,9 @@ trait HandlesToolApprovals
                 continue;
             }
 
-            $this->ensureValidToolCallIds($message->toolCalls->all());
+            if (($id = $this->ambiguousToolCallId($message->toolCalls->all())) !== null) {
+                throw new ApprovalMismatchException("Tool call ID [{$id}] is empty, duplicated, or reserved, so it cannot be approved.", collect());
+            }
 
             return [
                 $message->toolCalls

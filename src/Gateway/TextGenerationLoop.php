@@ -21,6 +21,7 @@ use Laravel\Ai\Contracts\Providers\SupportsWebFetch;
 use Laravel\Ai\Contracts\Providers\SupportsWebSearch;
 use Laravel\Ai\Contracts\Providers\TextProvider;
 use Laravel\Ai\Contracts\Tool;
+use Laravel\Ai\Exceptions\AiException;
 use Laravel\Ai\Exceptions\ApprovalMismatchException;
 use Laravel\Ai\Exceptions\NoSuchToolException;
 use Laravel\Ai\Exceptions\StreamErrorException;
@@ -627,9 +628,9 @@ class TextGenerationLoop
      */
     protected function earlyStepToolResults(StepResponse $result): ?array
     {
-        $this->ensureValidToolCallIds($result->toolCalls);
-
         if (filled($result->pendingApprovals)) {
+            $this->ensureApprovableToolCallIds($result->toolCalls);
+
             return [[], collect($result->pendingApprovals)];
         }
 
@@ -814,6 +815,10 @@ class TextGenerationLoop
      */
     protected function resolveToolCalls(array $toolCalls, array $tools, bool $isFinalStep): array
     {
+        if (collect($toolCalls)->contains(fn (ToolCall $toolCall) => $this->findTool($toolCall->name, $tools) instanceof Approvable)) {
+            $this->ensureApprovableToolCallIds($toolCalls);
+        }
+
         $pendingApprovals = collect();
         $resolved = [];
 
@@ -841,6 +846,18 @@ class TextGenerationLoop
         }
 
         return [$resolved, $pendingApprovals];
+    }
+
+    /**
+     * Ensure a step that may pause for approval names each tool call by an ID that one decision can match.
+     *
+     * @param  ToolCall[]  $toolCalls
+     */
+    protected function ensureApprovableToolCallIds(array $toolCalls): void
+    {
+        if (($id = $this->ambiguousToolCallId($toolCalls)) !== null) {
+            throw new AiException("Tool call ID [{$id}] returned by the provider is empty, duplicated, or reserved, so it cannot be approved.");
+        }
     }
 
     /**
