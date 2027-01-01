@@ -32,6 +32,7 @@ use Laravel\Ai\Exceptions\InvalidToolInputException;
 use Laravel\Ai\Exceptions\NoSuchToolException;
 use Laravel\Ai\Exceptions\StreamErrorException;
 use Laravel\Ai\Exceptions\ToolExecutionException;
+use Laravel\Ai\Gateway\Concerns\DecodesStructuredOutput;
 use Laravel\Ai\Gateway\Concerns\HandlesToolApprovals;
 use Laravel\Ai\Gateway\Concerns\InvokesTools;
 use Laravel\Ai\Messages\AssistantMessage;
@@ -76,6 +77,7 @@ use Throwable;
 
 class TextGenerationLoop
 {
+    use DecodesStructuredOutput;
     use HandlesToolApprovals;
     use InvokesTools;
     use JoinsReasoning;
@@ -266,6 +268,7 @@ class TextGenerationLoop
         $previous = null;
         $accumulatedUsage = new TextUsage;
         $finalReason = null;
+        $result = null;
 
         if ($approval !== null) {
             $resumption = $this->resumeFromApproval($approval, $messages, $tools, $validatedApproval, $context);
@@ -293,6 +296,7 @@ class TextGenerationLoop
                     FinishReason::Stop->value,
                     $accumulatedUsage,
                     time(),
+                    structured: filled($schema) ? [] : null,
                 ))->withInvocationId($invocationId);
 
                 return;
@@ -324,7 +328,7 @@ class TextGenerationLoop
 
             try {
                 $stepResult = $this->runStep($pending, $middleware, function (PendingStep $step) use ($invocationId, $provider, $previous, $context, $allMessages, $continuationToken, &$attempt): StepResult {
-                    return $attempt = $this->attempt($step, $previous, $allMessages, $continuationToken, $context, fn (StepContext $stepContext): Generator => $this->gateway->generateStreamStep(
+                    return $attempt = $this->attempt($step, $previous, $allMessages, $continuationToken, $context, fn (StepContext $stepContext): Generator => $this->withStructuredOutput($step->schema, $this->gateway->generateStreamStep(
                         $invocationId,
                         $provider,
                         $step->model,
@@ -335,7 +339,7 @@ class TextGenerationLoop
                         $step->options,
                         $step->timeout,
                         $stepContext,
-                    ));
+                    )));
                 });
 
                 if ($stepResult->stopped()) {
@@ -457,6 +461,7 @@ class TextGenerationLoop
             $accumulatedUsage,
             time(),
             $steps,
+            filled($schema) ? $result->structured ?? [] : null,
         ))->withInvocationId($invocationId);
     }
 
@@ -524,6 +529,37 @@ class TextGenerationLoop
         }
 
         return new StepResult($source, $step, $stepContext, $startedAt);
+    }
+
+    /**
+     * Decode the last message of a streamed step that has a schema, since a provider may send commentary before the answer.
+     *
+     * @param  array<string, mixed>|null  $schema
+     * @param  Generator<int, StreamEvent, mixed, StepResponse|null>  $stream
+     * @return Generator<int, StreamEvent, mixed, StepResponse|null>
+     */
+    protected function withStructuredOutput(?array $schema, Generator $stream): Generator
+    {
+        $answer = '';
+
+        foreach ($stream as $event) {
+            if ($event instanceof TextStart) {
+                $answer = '';
+            } elseif ($event instanceof TextDelta) {
+                $answer .= $event->delta;
+            }
+
+            yield $event;
+        }
+
+        $response = $stream->getReturn();
+
+        if ($response instanceof StepResponse && $response->structured === null && filled($schema)) {
+            $response->text = $answer ?: $response->text;
+            $response->structured = $this->decodeStructuredOutput($response->text);
+        }
+
+        return $response;
     }
 
     /**

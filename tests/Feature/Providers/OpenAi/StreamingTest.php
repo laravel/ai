@@ -16,7 +16,9 @@ use Laravel\Ai\Streaming\Events\TextDelta;
 use Laravel\Ai\Streaming\Events\TextEnd;
 use Laravel\Ai\Streaming\Events\TextStart;
 use Laravel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
+use Tests\Fixtures\Agents\AssistantAgent;
 use Tests\Fixtures\Agents\ProviderOptionsWithToolsAgent;
+use Tests\Fixtures\Agents\StructuredAgent;
 
 beforeEach(function (): void {
     config(['ai.providers.openai' => [
@@ -580,3 +582,23 @@ test('streaming emits provider tool events for code interpreter code deltas', fu
         ->and($providerEvents[1])->type->toBe('code_interpreter_call')->itemId->toBe('ci_1')
         ->and($providerEvents[1]->data['delta'])->toBe('print(1)');
 });
+
+test('streaming only leaves a message before the answer out when there is a schema', function (string $agent, string $text, ?array $structured): void {
+    Http::fake(['*' => Http::response($this->ssePayload([
+        $this->responseCreated(),
+        ['type' => 'response.output_text.delta', 'delta' => 'Classifying the metal.', 'item_id' => 'msg_1'],
+        ['type' => 'response.output_text.done', 'item_id' => 'msg_1'],
+        ['type' => 'response.output_text.delta', 'delta' => '{"symbol":"Au"}', 'item_id' => 'msg_2'],
+        ['type' => 'response.output_text.done', 'item_id' => 'msg_2'],
+        $this->responseCompleted(10, 5),
+    ]))]);
+
+    $events = $this->collectStreamEvents(new $agent);
+
+    expect(end($events))
+        ->structured->toBe($structured)
+        ->steps->last()->text->toBe($text);
+})->with([
+    'with a schema' => [StructuredAgent::class, '{"symbol":"Au"}', ['symbol' => 'Au']],
+    'without a schema' => [AssistantAgent::class, 'Classifying the metal.{"symbol":"Au"}', null],
+]);

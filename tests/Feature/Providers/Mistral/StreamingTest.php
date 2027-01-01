@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Laravel\Ai\Exceptions\StreamErrorException;
 use Laravel\Ai\Responses\Data\FinishReason;
@@ -12,6 +13,7 @@ use Laravel\Ai\Streaming\Events\TextStart;
 use Laravel\Ai\Streaming\Events\ToolCall as ToolCallEvent;
 use Laravel\Ai\Streaming\Events\ToolResult as ToolResultEvent;
 use Tests\Fixtures\Agents\ProviderOptionsWithToolsAgent;
+use Tests\Fixtures\Agents\StructuredAgent;
 
 beforeEach(function (): void {
     config(['ai.providers.mistral' => [
@@ -231,3 +233,17 @@ test('streaming without a finish reason throws', function (): void {
 
     $this->collectStreamEvents();
 })->throws(StreamErrorException::class, 'The provider ended the stream without completing the step.');
+
+test('streaming sends the schema and decodes structured output', function (): void {
+    Http::fake(['*' => Http::response($this->ssePayload([
+        ['id' => 'chatcmpl-123', 'object' => 'chat.completion.chunk', 'model' => 'mistral-medium-latest', 'choices' => [['index' => 0, 'delta' => ['role' => 'assistant', 'content' => '{"symbol":'], 'finish_reason' => null]]],
+        ['id' => 'chatcmpl-123', 'object' => 'chat.completion.chunk', 'model' => 'mistral-medium-latest', 'choices' => [['index' => 0, 'delta' => ['content' => '"Au"}'], 'finish_reason' => 'stop']]],
+    ]))]);
+
+    $events = $this->collectStreamEvents(new StructuredAgent);
+
+    expect(end($events)->structured)->toBe(['symbol' => 'Au']);
+
+    Http::assertSent(fn (Request $request): bool => $request['stream'] === true
+        && isset($request['response_format']['json_schema']['schema']['properties']['symbol']));
+});

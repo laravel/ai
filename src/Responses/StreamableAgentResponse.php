@@ -27,6 +27,9 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
 {
     public ?string $text = null;
 
+    /** @var array<string, mixed>|null */
+    public ?array $structured = null;
+
     public ?TextUsage $usage = null;
 
     /** @var Collection<int, StreamEvent> */
@@ -252,6 +255,8 @@ class StreamableAgentResponse implements IteratorAggregate, Responsable
             $this->events,
             $this->meta,
         );
+
+        $this->structured = $this->streamedResponse->structured;
 
         if ($this->conversationId !== null) {
             $this->streamedResponse->withinConversation(

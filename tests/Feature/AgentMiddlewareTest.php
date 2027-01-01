@@ -200,6 +200,26 @@ test('agent middleware then callback runs once a streamed step has drained', fun
     expect($seen)->toBe(['Fake response']);
 });
 
+test('agent middleware then callback receives the decoded output of a streamed step', function (): void {
+    $agent = new class extends StructuredAgent implements HasMiddleware
+    {
+        public ?array $structured = null;
+
+        public function middleware(): array
+        {
+            return [fn (PendingStep $step, Closure $next): mixed => $next($step)->then(function (StepResponse $response): void {
+                $this->structured = $response->structured;
+            })];
+        }
+    };
+
+    $agent::fake([['symbol' => 'Au']]);
+
+    $agent->stream('Test prompt')->each(fn (): null => null);
+
+    expect($agent->structured)->toBe(['symbol' => 'Au']);
+});
+
 test('agent middleware may short-circuit a step', function (): void {
     AssistantAgent::fake(['Fake response']);
 
@@ -359,7 +379,8 @@ test('a structured agent stopped before its first step returns an empty structur
 
     expect($response)->toBeInstanceOf(StructuredAgentResponse::class)
         ->and($response->structured)->toBe([])
-        ->and($response->text)->toBe('');
+        ->and($response->text)->toBe('')
+        ->and($agent->stream('Test prompt')->each(fn (): null => null)->structured)->toBe([]);
 });
 
 test('a stopped turn is remembered up to its last tool result', function (): void {

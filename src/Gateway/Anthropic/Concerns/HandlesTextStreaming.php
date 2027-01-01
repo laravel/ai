@@ -190,6 +190,10 @@ trait HandlesTextStreaming
                     if (($event = $emitReasoningStart()) instanceof StreamEvent) {
                         yield $event;
                     }
+                } elseif ($blockType === 'tool_use' && ($data['content_block']['name'] ?? '') === 'output_structured_data') {
+                    $currentBlockType = 'structured_output';
+                    $currentBlockText = '';
+                    $afterTool = true;
                 } elseif ($blockType === 'tool_use') {
                     $currentToolIndex++;
 
@@ -242,8 +246,8 @@ trait HandlesTextStreaming
             if ($type === 'content_block_delta') {
                 $deltaType = $data['delta']['type'] ?? '';
 
-                if ($deltaType === 'text_delta') {
-                    $textDelta = (string) ($data['delta']['text'] ?? '');
+                if ($deltaType === 'text_delta' || $currentBlockType === 'structured_output') {
+                    $textDelta = (string) ($data['delta']['text'] ?? $data['delta']['partial_json'] ?? '');
 
                     if ($textDelta !== '') {
                         $separator = $afterTool && $lastTextDelta !== '' ? $this->textSeparator($lastTextDelta, $textDelta) : '';
@@ -312,6 +316,8 @@ trait HandlesTextStreaming
                     if (isset($responseContent[$currentBlockIndex])) {
                         $responseContent[$currentBlockIndex]['text'] = $currentBlockText;
                     }
+                } elseif ($currentBlockType === 'structured_output') {
+                    $responseContent[$currentBlockIndex]['input'] = json_decode($currentBlockText, true) ?? [];
                 } elseif ($currentBlockType === 'thinking' && $reasoningStartEmitted) {
                     if (isset($responseContent[$currentBlockIndex])) {
                         $responseContent[$currentBlockIndex]['thinking'] = $currentThinkingText;

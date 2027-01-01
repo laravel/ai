@@ -21,6 +21,7 @@ use Laravel\Ai\Responses\Data\Meta;
 use Laravel\Ai\Responses\Data\TextUsage;
 use Laravel\Ai\Responses\Data\ToolCall;
 use Laravel\Ai\Responses\Data\UrlCitation;
+use Laravel\Ai\Responses\StreamedAgentResponse;
 use Laravel\Ai\Responses\StructuredAgentResponse;
 use Laravel\Ai\Responses\StructuredTextResponse;
 use Laravel\Ai\Responses\TextResponse;
@@ -160,6 +161,24 @@ describe('prompt responses', function (): void {
 
         $response = (new AssistantAgent)->prompt('Test prompt');
     })->throws(Exception::class);
+
+    test('agents with structured output can be faked when streaming', function (array|string $fake, array $structured): void {
+        StructuredAgent::fake([$fake]);
+
+        $completed = null;
+
+        $stream = (new StructuredAgent)->stream('Test prompt')
+            ->then(function (StreamedAgentResponse $response) use (&$completed): void {
+                $completed = $response->structured;
+            })
+            ->each(fn (): null => null);
+
+        expect($stream->structured)->toBe($structured)
+            ->and($completed)->toBe($structured);
+    })->with([
+        'an array' => [['symbol' => 'Au'], ['symbol' => 'Au']],
+        'text that is not json' => ['not json', []],
+    ]);
 
     test('structured agents with empty schemas fall back to a text response', function (): void {
         EmptySchemaStructuredAgent::fake([

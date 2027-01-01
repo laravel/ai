@@ -272,7 +272,6 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
         $stream,
         bool $structured,
     ): Generator {
-        $messageId = (string) Str::uuid();
         $timestamp = time();
         $totalUsage = new TextUsage;
 
@@ -376,7 +375,9 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
                         'input' => '',
                     ];
 
-                    yield from $this->toolInputStart($invocationId, $pendingToolCalls[$currentBlockIndex]['id'], $pendingToolCalls[$currentBlockIndex]['name']);
+                    if (! $structured || $pendingToolCalls[$currentBlockIndex]['name'] !== self::STRUCTURED_OUTPUT_TOOL) {
+                        yield from $this->toolInputStart($invocationId, $pendingToolCalls[$currentBlockIndex]['id'], $pendingToolCalls[$currentBlockIndex]['name']);
+                    }
                 }
 
                 continue;
@@ -448,7 +449,20 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
                 } elseif (isset($delta['toolUse']['input'], $pendingToolCalls[$index])) {
                     $pendingToolCalls[$index]['input'] .= $delta['toolUse']['input'];
 
-                    yield from $this->toolInputDelta($invocationId, $pendingToolCalls[$index]['id'], $pendingToolCalls[$index]['name'], $delta['toolUse']['input']);
+                    if (! $structured || $pendingToolCalls[$index]['name'] !== self::STRUCTURED_OUTPUT_TOOL) {
+                        yield from $this->toolInputDelta($invocationId, $pendingToolCalls[$index]['id'], $pendingToolCalls[$index]['name'], $delta['toolUse']['input']);
+                    } elseif ($delta['toolUse']['input'] !== '') {
+                        if (($emittedEvent = $emitTextStart()) instanceof StreamEvent) {
+                            yield $emittedEvent;
+                        }
+
+                        yield (new TextDelta(
+                            (string) Str::uuid(),
+                            $textId,
+                            $delta['toolUse']['input'],
+                            $timestamp,
+                        ))->withInvocationId($invocationId);
+                    }
                 }
 
                 continue;
@@ -478,6 +492,16 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
 
                     if ($structured && $pending['name'] === self::STRUCTURED_OUTPUT_TOOL) {
                         $structuredOutput = json_encode($arguments);
+
+                        if ($textId !== '') {
+                            yield (new TextEnd(
+                                (string) Str::uuid(),
+                                $textId,
+                                $timestamp,
+                            ))->withInvocationId($invocationId);
+
+                            $textId = '';
+                        }
                     } else {
                         $toolCall = new ToolCall($pending['id'], $pending['name'], $arguments);
                         $toolCalls[] = $toolCall;
@@ -525,15 +549,6 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
             return null;
         }
 
-        if ($structuredOutput !== null) {
-            yield (new TextDelta(
-                (string) Str::uuid(),
-                $messageId,
-                $structuredOutput,
-                $timestamp,
-            ))->withInvocationId($invocationId);
-        }
-
         $finishReason = $this->extractFinishReason(['stopReason' => $stopReason]);
 
         if ($toolCalls === [] && $structured && $finishReason === FinishReason::ToolCalls) {
@@ -556,7 +571,7 @@ class BedrockTextGateway implements EmbeddingGateway, StepTextGateway
         }
 
         return new StepResponse(
-            text: $assistantText,
+            text: $structuredOutput ?? $assistantText,
             toolCalls: $toolCalls,
             finishReason: $finishReason,
             usage: $totalUsage,
