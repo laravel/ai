@@ -1,5 +1,5 @@
 ---
-name: ai-sdk-review
+name: review-pull-request
 description: Review or triage a laravel/ai change. Use to review a PR or branch diff, triage a bug report or feature request, verify a claim against provider API documentation, or scope a change into a work plan before writing code.
 ---
 
