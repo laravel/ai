@@ -11,6 +11,7 @@ trait CreatesClient
     /**
      * @param  array<string, mixed>  $headers
      * @param  array<string, mixed>  $configuredHeaders
+     * @param  array<string, mixed>  $options
      */
     protected function createClient(
         string $baseUrl,
@@ -18,6 +19,7 @@ trait CreatesClient
         array $configuredHeaders = [],
         ?int $timeout = 60,
         bool $throw = true,
+        array $options = [],
     ): PendingRequest {
         $headers = collect($headers)
             ->merge($configuredHeaders)
@@ -27,6 +29,7 @@ trait CreatesClient
 
         return Http::baseUrl($baseUrl)
             ->withHeaders($headers)
+            ->withOptions($options)
             ->when($timeout !== null, fn (PendingRequest $client) => $client->timeout($timeout))
             ->when($throw, fn (PendingRequest $client) => $client->throw());
     }

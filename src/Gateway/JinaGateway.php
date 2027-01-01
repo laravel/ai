@@ -112,6 +112,7 @@ class JinaGateway implements EmbeddingGateway, RerankingGateway
             ],
             $provider->additionalConfiguration()['headers'] ?? [],
             $timeout,
+            options: $provider->additionalConfiguration()['http_options'] ?? [],
         );
     }
 

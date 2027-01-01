@@ -108,6 +108,7 @@ class LaravelCloudAnthropicGateway extends AnthropicGateway
             ]),
             $config['headers'] ?? [],
             $timeout ?? 60,
+            options: $config['http_options'] ?? [],
         );
     }
 

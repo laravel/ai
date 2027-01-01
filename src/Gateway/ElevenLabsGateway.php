@@ -143,6 +143,7 @@ class ElevenLabsGateway implements AudioGateway, TranscriptionGateway
             $provider->additionalConfiguration()['headers'] ?? [],
             $timeout,
             false,
+            options: $provider->additionalConfiguration()['http_options'] ?? [],
         );
     }
 

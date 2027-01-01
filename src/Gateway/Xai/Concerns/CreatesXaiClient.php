@@ -20,6 +20,7 @@ trait CreatesXaiClient
             ['Authorization' => 'Bearer '.$provider->providerCredentials()['key']],
             $provider->additionalConfiguration()['headers'] ?? [],
             $timeout ?? 60,
+            options: $provider->additionalConfiguration()['http_options'] ?? [],
         );
     }
 

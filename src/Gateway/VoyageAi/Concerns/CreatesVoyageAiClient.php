@@ -20,6 +20,7 @@ trait CreatesVoyageAiClient
             ['Authorization' => 'Bearer '.$provider->providerCredentials()['key']],
             $provider->additionalConfiguration()['headers'] ?? [],
             $timeout ?? 30,
+            options: $provider->additionalConfiguration()['http_options'] ?? [],
         );
     }
 

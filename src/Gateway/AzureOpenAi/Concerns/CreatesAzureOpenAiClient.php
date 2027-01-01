@@ -24,6 +24,7 @@ trait CreatesAzureOpenAiClient
             ['api-key' => $provider->providerCredentials()['key']],
             $config['headers'] ?? [],
             $timeout ?? 60,
+            options: $config['http_options'] ?? [],
         );
     }
 }

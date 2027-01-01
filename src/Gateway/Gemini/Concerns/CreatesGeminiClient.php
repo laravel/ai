@@ -20,6 +20,7 @@ trait CreatesGeminiClient
             array_filter(['x-goog-api-key' => $provider->providerCredentials()['key']]),
             $provider->additionalConfiguration()['headers'] ?? [],
             $timeout ?? 60,
+            options: $provider->additionalConfiguration()['http_options'] ?? [],
         );
     }
 
