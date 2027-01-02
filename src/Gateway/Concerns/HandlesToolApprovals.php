@@ -5,6 +5,7 @@ namespace Laravel\Ai\Gateway\Concerns;
 use Illuminate\Support\Collection;
 use Laravel\Ai\Approvals\Approval;
 use Laravel\Ai\Approvals\PendingApproval;
+use Laravel\Ai\Exceptions\ApprovalMismatchException;
 use Laravel\Ai\Messages\AssistantMessage;
 use Laravel\Ai\Messages\Message;
 use Laravel\Ai\Messages\ToolResultMessage;
@@ -13,6 +14,26 @@ use Laravel\Ai\Responses\Data\ToolResult;
 
 trait HandlesToolApprovals
 {
+    /**
+     * Find the first tool call ID that cannot be matched to exactly one approval decision.
+     *
+     * @param  ToolCall[]  $toolCalls
+     */
+    protected function ambiguousToolCallId(array $toolCalls): ?string
+    {
+        $seen = [];
+
+        foreach ($toolCalls as $toolCall) {
+            if (trim($toolCall->id) === '' || $toolCall->id === '*' || isset($seen[$toolCall->id])) {
+                return $toolCall->id;
+            }
+
+            $seen[$toolCall->id] = true;
+        }
+
+        return null;
+    }
+
     /**
      * Get the unresolved tool calls in the latest assistant turn, plus the ids already answered.
      *
@@ -32,6 +53,10 @@ trait HandlesToolApprovals
 
             if (! $message instanceof AssistantMessage) {
                 continue;
+            }
+
+            if (($id = $this->ambiguousToolCallId($message->toolCalls->all())) !== null) {
+                throw new ApprovalMismatchException("Tool call ID [{$id}] is empty, duplicated, or reserved, so it cannot be approved.", collect());
             }
 
             return [
